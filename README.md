@@ -1,1 +1,68 @@
-# relay
+# Relay
+
+Relay is a standalone Electron desktop app for macOS and Windows. It is a local group chat that sits in front of **ChatGPT**, **Claude**, and **Grok** using the accounts already signed in on your computer. There is no Relay-hosted model API and no extra inference bill.
+
+Each provider runs in its own persistent `WebContentsView` (`persist:chatgpt`, `persist:claude`, `persist:grok`). Relay types into the real thread, streams the reply back, and keeps a local SQLite history so the three AIs can share context.
+
+## Features
+
+- One-click provider sign-in with isolated persistent sessions
+- Chrome user-agent (Electron token stripped) so Google/Apple OAuth popups work
+- Status pills: Signed in / Sign in / Verification needed
+- Live sidebar import, with Chat vs Code/Codex lists for ChatGPT and Claude
+- Official ChatGPT and Claude export ZIP import with deduplication
+- Group chat routing: primary AI by default, `@chatgpt` `@claude` `@grok` in mention order
+- Delta prompts (`[User]`, `[ChatGPT]`, `[Claude]`, `[Grok]`) plus pinned shared memory
+- Two-way visibility with echo protection and `maxAutoHops`
+- Selector fallbacks in `electron/adapters/selectors.json`, optional remote override
+
+## Develop
+
+```bash
+npm install
+npm run dev
+```
+
+`npm install` rebuilds `better-sqlite3` against Electron. `npm test` rebuilds it for Node so Vitest can load the native module. After tests, run `npm run rebuild:electron` before `npm start` or a packaged build.
+
+## Test
+
+```bash
+npm test
+npm run typecheck
+npm run build
+```
+
+## Local Mac build
+
+```bash
+npm run dist:mac
+```
+
+Artifacts land in `release/` as `.dmg` and `.zip` for arm64 and x64. Builds are ad-hoc / unsigned (`identity: null`) so they work without an Apple Developer certificate.
+
+Windows:
+
+```bash
+npm run dist:win
+```
+
+## GitHub Actions
+
+`.github/workflows/build-mac.yml` runs on `macos-latest` for pushes to `main`, `v*` tags, and manual dispatch. It installs dependencies, runs `npm test`, builds the Mac `.dmg` and `.zip`, uploads them as workflow artifacts, and publishes a GitHub Release.
+
+## Selector updates
+
+Provider DOMs change. Ordered fallbacks live in `electron/adapters/selectors.json`.
+
+To update selectors without rebuilding:
+
+1. Host an updated JSON file with the same shape.
+2. Open **Settings** in Relay.
+3. Paste the URL into **Remote selectors.json URL** and save.
+
+Relay merges the remote file over the bundled fallbacks. If the download fails, the bundled selectors stay in place.
+
+## Sign-in notes
+
+Click a provider pill to bring that live view forward for login, 2FA, or CAPTCHA, then **Back to Relay**. Sessions persist across restarts. Use **Settings → Reset session** to sign a provider out of Relay only.

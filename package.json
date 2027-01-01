@@ -1,0 +1,45 @@
+{
+  "name": "relay",
+  "version": "1.0.0",
+  "description": "Local multi-AI group chat intermediary for ChatGPT, Claude, and Grok",
+  "author": "Relay",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "test": "npm rebuild better-sqlite3 && vitest run",
+    "rebuild:electron": "electron-rebuild -f -w better-sqlite3",
+    "start": "npm run rebuild:electron && npm run build && electron .",
+    "dist:mac": "npm run rebuild:electron && npm run build && electron-builder --mac",
+    "dist:win": "npm run rebuild:electron && npm run build && electron-builder --win",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
+    "postinstall": "electron-builder install-app-deps"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.4.1",
+    "jszip": "^3.10.1",
+    "marked": "^16.4.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@electron/rebuild": "^4.2.1",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^24.10.1",
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.2.2",
+    "@vitejs/plugin-react": "^5.1.1",
+    "electron": "^38.2.2",
+    "electron-builder": "^26.0.12",
+    "electron-vite": "^4.0.1",
+    "jsdom": "^27.1.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.1.12",
+    "vitest": "^3.2.4"
+  }
+}
