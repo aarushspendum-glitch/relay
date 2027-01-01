@@ -3,36 +3,50 @@ import type { ProviderId } from '../../shared/types'
 export function RelayLogo({ size = 22 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden>
-      <rect width="32" height="32" rx="9" fill="#8b7cff" />
-      <path d="M8 11.5c0-1.4 1.1-2.5 2.5-2.5h7c1.4 0 2.5 1.1 2.5 2.5v4c0 1.4-1.1 2.5-2.5 2.5H14l-3.2 2.6c-.5.4-1.3 0-1.3-.6V18H10.5C9.1 18 8 16.9 8 15.5v-4Z" fill="#0b0c10" />
-      <path d="M14 16.5c0-1.4 1.1-2.5 2.5-2.5h7c1.4 0 2.5 1.1 2.5 2.5v4c0 1.4-1.1 2.5-2.5 2.5H22v1.4c0 .6-.8 1-1.3.6L17.5 23h-1c-1.4 0-2.5-1.1-2.5-2.5v-4Z" fill="#5eead4" />
+      <rect width="32" height="32" rx="10" fill="#ececec" />
+      <path
+        d="M8.2 11.2c0-1.5 1.2-2.7 2.7-2.7h6.4c1.5 0 2.7 1.2 2.7 2.7v3.8c0 1.5-1.2 2.7-2.7 2.7h-3.1l-3.1 2.4c-.5.4-1.2 0-1.2-.6v-1.8h-.1c-1.5 0-2.6-1.2-2.6-2.7v-3.8Z"
+        fill="#171717"
+      />
+      <path
+        d="M14.2 16.6c0-1.5 1.2-2.7 2.7-2.7h6.4c1.5 0 2.7 1.2 2.7 2.7v3.8c0 1.5-1.2 2.7-2.7 2.7h-1.1v1.7c0 .6-.7 1-1.2.6l-3-2.3h-1.1c-1.5 0-2.7-1.2-2.7-2.7v-3.8Z"
+        fill="#10a37f"
+      />
     </svg>
   )
 }
 
-export function ProviderLogo({ id, size = 16 }: { id: ProviderId; size?: number }) {
+export function ProviderLogo({ id, size = 18 }: { id: ProviderId; size?: number }) {
   if (id === 'chatgpt') {
     return (
       <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden>
-        <circle cx="16" cy="16" r="15" fill="#10a37f" />
-        <path d="M16 7.2 22.8 11v10L16 24.8 9.2 21V11L16 7.2Z" fill="none" stroke="#06281f" strokeWidth="1.8" />
-        <path d="M16 11.2 20.2 13.6v4.8L16 20.8l-4.2-2.4v-4.8L16 11.2Z" fill="#eafff8" />
+        <circle cx="16" cy="16" r="16" fill="#10a37f" />
+        <path
+          d="M21.7 13.1c.2-1.6-.6-3.2-2.1-3.9a4.3 4.3 0 0 0-4.6.5 4.3 4.3 0 0 0-4.2 1.5 4.3 4.3 0 0 0-.4 4.6 4.3 4.3 0 0 0 2.1 3.9c-.2 1.6.6 3.2 2.1 3.9a4.3 4.3 0 0 0 4.6-.5 4.3 4.3 0 0 0 4.2-1.5 4.3 4.3 0 0 0 .4-4.6 4.3 4.3 0 0 0-2.1-3.9Z"
+          fill="none"
+          stroke="#fff"
+          strokeWidth="1.6"
+        />
+        <path d="M16 11.4 19.4 13.3v3.9L16 19.1l-3.4-1.9v-3.9L16 11.4Z" fill="#fff" />
       </svg>
     )
   }
   if (id === 'claude') {
     return (
       <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden>
-        <rect width="32" height="32" rx="9" fill="#d97757" />
-        <path d="M16 6.5 18.2 13l6.8.2-5.4 4.2 1.9 6.6L16 20.4 10.5 24l1.9-6.6L7 13.2 13.8 13 16 6.5Z" fill="#fff4ee" />
+        <rect width="32" height="32" rx="10" fill="#d97757" />
+        <path
+          d="M16 6.4c.4 3.4 1.2 5.4 2.4 6.6 1.2 1.2 3.2 2 6.6 2.4-3.4.4-5.4 1.2-6.6 2.4-1.2 1.2-2 3.2-2.4 6.6-.4-3.4-1.2-5.4-2.4-6.6-1.2-1.2-3.2-2-6.6-2.4 3.4-.4 5.4-1.2 6.6-2.4 1.2-1.2 2-3.2 2.4-6.6Z"
+          fill="#fff7f2"
+        />
       </svg>
     )
   }
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden>
-      <rect width="32" height="32" rx="9" fill="#111318" stroke="#e8eaed" />
-      <path d="M9 22 16 8l7 14h-3.1L16 13.2 12.1 22H9Z" fill="#e8eaed" />
-      <circle cx="16" cy="23.2" r="1.5" fill="#e8eaed" />
+      <rect width="32" height="32" rx="10" fill="#0d0d0d" />
+      <path d="M8.4 23.2 16 8.6l7.6 14.6h-3.3L16 13.8l-4.3 9.4H8.4Z" fill="#f4f4f4" />
+      <path d="M18.8 23.2h4.8L21.2 18l-2.4 5.2Z" fill="#f4f4f4" />
     </svg>
   )
 }

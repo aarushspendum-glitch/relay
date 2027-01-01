@@ -85,7 +85,7 @@ function createWindow(): void {
     minWidth: 980,
     minHeight: 680,
     title: 'Relay',
-    backgroundColor: '#0b0c10',
+    backgroundColor: '#212121',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default'
   })
 
@@ -115,7 +115,17 @@ function createWindow(): void {
 
   win.contentView.addChildView(relayView)
   layout()
-  win.on('resize', () => layout())
+  const relayout = () => {
+    layout()
+    setTimeout(() => layout(), 50)
+  }
+  win.on('resize', relayout)
+  win.on('resized', relayout)
+  win.on('maximize', relayout)
+  win.on('unmaximize', relayout)
+  win.on('enter-full-screen', relayout)
+  win.on('leave-full-screen', relayout)
+  win.on('restore', relayout)
 
   if (process.env.ELECTRON_RENDERER_URL) {
     void relayView.webContents.loadURL(process.env.ELECTRON_RENDERER_URL)

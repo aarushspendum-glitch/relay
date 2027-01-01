@@ -7,7 +7,7 @@ Each provider runs in its own persistent `WebContentsView` (`persist:chatgpt`, `
 ## Features
 
 - One-click provider sign-in with isolated persistent sessions
-- Chrome user-agent (Electron token stripped) so Google/Apple OAuth popups work
+- Google sign-in compatibility: Firefox user-agent and stripped Chromium client hints on `accounts.google.com` (and related OAuth endpoints) for ChatGPT, Claude, and Grok
 - Status pills: Signed in / Sign in / Verification needed
 - Live sidebar import, with Chat vs Code/Codex lists for ChatGPT and Claude
 - Official ChatGPT and Claude export ZIP import with deduplication
@@ -65,4 +65,4 @@ Relay merges the remote file over the bundled fallbacks. If the download fails, 
 
 ## Sign-in notes
 
-Click a provider pill to bring that live view forward for login, 2FA, or CAPTCHA, then **Back to Relay**. Sessions persist across restarts. Use **Settings → Reset session** to sign a provider out of Relay only.
+Click a provider pill to bring that live view forward for login, 2FA, or CAPTCHA, then **Back to Relay**. **Continue with Google** uses a Firefox user-agent on Google account pages so ChatGPT, Claude, and Grok can finish OAuth inside Relay. Sessions persist across restarts. Use **Settings → Reset session** to sign a provider out of Relay only.
