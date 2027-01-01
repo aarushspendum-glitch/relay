@@ -14,7 +14,7 @@
     "test": "npm rebuild better-sqlite3 && vitest run",
     "rebuild:electron": "electron-rebuild -f -w better-sqlite3",
     "start": "npm run rebuild:electron && npm run build && electron .",
-    "dist:mac": "npm run rebuild:electron && npm run build && electron-builder --mac",
+    "dist:mac": "npm run rebuild:electron && npm run build && electron-builder --mac --publish never",
     "dist:win": "npm run rebuild:electron && npm run build && electron-builder --win",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
