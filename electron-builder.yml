@@ -1,6 +1,7 @@
 appId: com.relay.desktop
 productName: Relay
 copyright: Copyright © Relay
+publish: null
 directories:
   output: release
   buildResources: build

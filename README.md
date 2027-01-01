@@ -49,7 +49,7 @@ npm run dist:win
 
 ## GitHub Actions
 
-`.github/workflows/build-mac.yml` runs on `macos-latest` for pushes to `main`, `v*` tags, and manual dispatch. It installs dependencies, runs `npm test`, builds the Mac `.dmg` and `.zip`, uploads them as workflow artifacts, and publishes a GitHub Release.
+`.github/workflows/build-mac.yml` runs on `macos-latest` for pull requests, pushes to `main`, `v*` tags, and manual dispatch. It installs dependencies, runs `npm test`, builds the Mac `.dmg` and `.zip`, and uploads them as workflow artifacts. On `main`, tags, and manual dispatch it also publishes a GitHub Release (`latest` for branch builds, or the tag name).
 
 ## Selector updates
 
