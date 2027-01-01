@@ -30,7 +30,6 @@ export default function App() {
   const [memoryOpen, setMemoryOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settings, setSettings] = useState<AppSettings | null>(null)
-  const [providersOpen, setProvidersOpen] = useState(true)
   const [importProvider, setImportProvider] = useState<ProviderId | null>(null)
   const [sidebarChats, setSidebarChats] = useState<SidebarChat[]>([])
   const [chatKind, setChatKind] = useState<'chat' | 'code'>('chat')
@@ -132,8 +131,10 @@ export default function App() {
 
   if (!settings) return null
 
+  const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent)
+
   return (
-    <div className={`app ${inspecting ? 'inspecting' : ''}`}>
+    <div className={`app ${inspecting ? 'inspecting' : ''} ${mac ? 'mac' : ''}`}>
       {!settings.onboardingComplete && (
         <Onboarding
           onDone={async () => {
@@ -147,259 +148,288 @@ export default function App() {
           }}
         />
       )}
-      <header className="topbar">
-        <div className="brand">
+
+      <div className="inspect-bar">
+        <div className="side-brand" style={{ padding: 0 }}>
           <RelayLogo />
-          <span>Relay</span>
+          <strong>Relay</strong>
         </div>
         {inspecting && (
           <button className="primary" onClick={() => void window.relay.hideProvider()}>
             Back to Relay
           </button>
         )}
-        <div className="pills">
+        <div className="spacer" />
+        {inspecting && (
+          <span className="muted">
+            {PROVIDER_META[inspecting].label} · {STATUS_LABEL[statuses.find((item) => item.id === inspecting)?.status ?? 'unknown']}
+          </span>
+        )}
+      </div>
+
+      <aside className="sidebar">
+        <div className="side-brand">
+          <RelayLogo />
+          <strong>Relay</strong>
+        </div>
+        <button
+          className="new-group"
+          onClick={async () => {
+            const group = await window.relay.createGroup('New group')
+            await refreshGroups(group.id)
+          }}
+        >
+          New group
+        </button>
+        <div className="side-label">Groups</div>
+        <div className="group-list">
+          {groups.map((group) => (
+            <button
+              key={group.id}
+              className={`group-item ${group.id === activeId ? 'active' : ''}`}
+              onClick={() => void loadGroup(group.id)}
+            >
+              {group.name}
+            </button>
+          ))}
+        </div>
+        <div className="side-label">Providers</div>
+        <div className="provider-list">
           {PROVIDERS.map((id) => {
             const status = statuses.find((item) => item.id === id)?.status ?? 'unknown'
             return (
-              <button key={id} className={`pill ${status}`} onClick={() => void window.relay.showProvider(id)}>
-                <ProviderLogo id={id} />
-                <strong>{PROVIDER_META[id].label}</strong>
-                <span>{STATUS_LABEL[status]}</span>
+              <button key={id} className={`provider-card ${status}`} onClick={() => void openImport(id)}>
+                <ProviderLogo id={id} size={28} />
+                <div className="meta">
+                  <strong>{PROVIDER_META[id].label}</strong>
+                  <div className="status">{STATUS_LABEL[status]}</div>
+                </div>
+                <i className={`dot ${status}`} />
               </button>
             )
           })}
         </div>
-        <div className="spacer" />
-        <button className="ghost" onClick={() => setMemoryOpen((value) => !value)}>
-          Memory
-        </button>
-        <button className="ghost" onClick={() => setSettingsOpen(true)}>
-          Settings
-        </button>
-      </header>
-
-      <div className="body">
-        <aside className="sidebar">
-          <div className="side-head">
-            <h2>Groups</h2>
-            <button
-              className="ghost"
-              onClick={async () => {
-                const group = await window.relay.createGroup('New group')
-                await refreshGroups(group.id)
-              }}
-            >
-              New Group
-            </button>
-          </div>
-          <div className="group-list">
-            {groups.map((group) => (
-              <button
-                key={group.id}
-                className={`group-item ${group.id === activeId ? 'active' : ''}`}
-                onClick={() => void loadGroup(group.id)}
-              >
-                {group.name}
-              </button>
-            ))}
-          </div>
-          <div className="side-head">
-            <h2>Providers</h2>
-            <button className="ghost" onClick={() => setProvidersOpen((value) => !value)}>
-              {providersOpen ? 'Hide' : 'Show'}
-            </button>
-          </div>
-          {providersOpen && (
-            <>
-              {PROVIDERS.map((id) => (
-                <button key={id} className="provider-row" onClick={() => void openImport(id)}>
-                  <ProviderLogo id={id} /> {PROVIDER_META[id].label}
-                  <div className="muted">{STATUS_LABEL[statuses.find((item) => item.id === id)?.status ?? 'unknown']}</div>
+        {importProvider && (
+          <div className="import-panel">
+            {importProvider !== 'grok' && (
+              <div className="tabs">
+                <button className={chatKind === 'chat' ? 'on' : ''} onClick={() => setChatKind('chat')}>
+                  Chat
                 </button>
-              ))}
-              {importProvider && (
-                <div className="section">
-                  {importProvider !== 'grok' && (
-                    <div className="tabs">
-                      <button className={chatKind === 'chat' ? 'on' : ''} onClick={() => setChatKind('chat')}>
-                        Chat
-                      </button>
-                      <button className={chatKind === 'code' ? 'on' : ''} onClick={() => setChatKind('code')}>
-                        {importProvider === 'chatgpt' ? 'Codex' : 'Code'}
-                      </button>
-                    </div>
-                  )}
-                  <input
-                    className="search"
-                    placeholder="Search projects and chats"
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                  />
-                  <div className="chat-list">
-                    {filteredChats.map((chat) => (
-                      <button
-                        key={chat.id}
-                        className="chat-item"
-                        onClick={async () => {
-                          const group = await window.relay.importSidebarChat(importProvider, chat)
-                          await refreshGroups(group.id)
-                        }}
-                      >
-                        <div>{chat.title}</div>
-                        {chat.project && <div className="muted">{chat.project}</div>}
-                      </button>
-                    ))}
-                    {filteredChats.length === 0 && <div className="muted">No chats found</div>}
-                  </div>
-                </div>
-              )}
-              <div className="section">
-                <button
-                  className="ghost"
-                  onClick={async () => {
-                    const result = await window.relay.importArchive()
-                    await refreshGroups()
-                    setError(result.imported ? '' : `Imported ${result.imported}, skipped ${result.skipped}`)
-                  }}
-                >
-                  Import archive ZIP
+                <button className={chatKind === 'code' ? 'on' : ''} onClick={() => setChatKind('code')}>
+                  {importProvider === 'chatgpt' ? 'Codex' : 'Code'}
                 </button>
               </div>
-            </>
-          )}
-        </aside>
-
-        <main className="chat">
-          <div className="chat-head">
-            <h1>{active?.name ?? 'Relay'}</h1>
-            <label className="muted">
-              Primary{' '}
-              <select
-                value={primary}
-                onChange={async (event) => {
-                  const provider = event.target.value as ProviderId
-                  setPrimary(provider)
-                  if (activeId) await window.relay.setPrimary(activeId, provider)
-                }}
-              >
-                {PROVIDERS.map((id) => (
-                  <option key={id} value={id}>
-                    {PROVIDER_META[id].label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="members">
-              {PROVIDERS.map((id) => (
+            )}
+            <input
+              className="search"
+              placeholder="Search projects and chats"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            <div className="chat-list">
+              {filteredChats.map((chat) => (
                 <button
-                  key={id}
-                  className={`member ${members[id] ? '' : 'off'}`}
+                  key={chat.id}
+                  className="chat-item"
                   onClick={async () => {
-                    if (!activeId) return
-                    const enabled = !members[id]
-                    setMembers((current) => ({ ...current, [id]: enabled }))
-                    await window.relay.setMemberEnabled(activeId, id, enabled)
+                    const group = await window.relay.importSidebarChat(importProvider, chat)
+                    await refreshGroups(group.id)
                   }}
                 >
-                  {PROVIDER_META[id].short}
+                  <div>{chat.title}</div>
+                  {chat.project && <div className="muted">{chat.project}</div>}
                 </button>
               ))}
+              {filteredChats.length === 0 && <div className="muted">No chats found</div>}
             </div>
           </div>
-          {error && <div className="error">{error}</div>}
-          <div className="thread" ref={threadRef}>
-            {messages.length === 0 && <div className="empty">Ask {PROVIDER_META[primary].label}, or tag @chatgpt @claude @grok.</div>}
-            {messages.map((message) => (
-              <article
-                key={message.id}
-                className={`bubble ${message.role === 'user' ? 'user' : `assistant ${message.provider ?? ''}`}`}
-              >
-                <div className="who">
-                  {message.role === 'user' ? 'You' : PROVIDER_META[message.provider ?? 'chatgpt'].label}
-                </div>
-                {message.content ? <Markdown text={message.content} /> : <div className="typing">Working…</div>}
-              </article>
-            ))}
+        )}
+        <div className="side-foot">
+          <button
+            className="side-link"
+            onClick={async () => {
+              const result = await window.relay.importArchive()
+              await refreshGroups()
+              setError(result.imported ? '' : `Imported ${result.imported}, skipped ${result.skipped}`)
+            }}
+          >
+            Import archive ZIP
+          </button>
+          <button className="side-link" onClick={() => setSettingsOpen(true)}>
+            Settings
+          </button>
+        </div>
+      </aside>
+
+      <div className="workspace">
+        <header className="topbar">
+          <div className="chat-title">{active?.name ?? 'Relay'}</div>
+          <div className="pills">
+            {PROVIDERS.map((id) => {
+              const status = statuses.find((item) => item.id === id)?.status ?? 'unknown'
+              return (
+                <button key={id} className={`pill ${status}`} onClick={() => void window.relay.showProvider(id)}>
+                  <ProviderLogo id={id} />
+                  <strong>{PROVIDER_META[id].label}</strong>
+                  <span>{STATUS_LABEL[status]}</span>
+                </button>
+              )
+            })}
           </div>
-          <div className="composer-wrap">
-            <p className="route">
-              {draft.includes('@')
-                ? 'Tagged AIs reply in order'
-                : `${PROVIDER_META[primary].label} replies unless you tag someone`}
-            </p>
-            {mention !== null && mentionChoices.length > 0 && (
-              <div className="mentions">
-                {mentionChoices.map((option) => (
+          <div className="spacer" />
+          <button className="ghost" onClick={() => setMemoryOpen((value) => !value)}>
+            Memory
+          </button>
+          <button className="ghost" onClick={() => setSettingsOpen(true)}>
+            Settings
+          </button>
+        </header>
+
+        <div className="body">
+          <main className="chat">
+            <div className="chat-head">
+              <label className="primary-select">
+                Primary
+                <select
+                  value={primary}
+                  onChange={async (event) => {
+                    const provider = event.target.value as ProviderId
+                    setPrimary(provider)
+                    if (activeId) await window.relay.setPrimary(activeId, provider)
+                  }}
+                >
+                  {PROVIDERS.map((id) => (
+                    <option key={id} value={id}>
+                      {PROVIDER_META[id].label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="members">
+                {PROVIDERS.map((id) => (
                   <button
-                    key={option.token}
-                    onClick={() => {
-                      setDraft((current) => current.replace(/@([a-zA-Z]*)$/, `${option.token} `))
-                      setMention(null)
+                    key={id}
+                    className={`member ${members[id] ? '' : 'off'}`}
+                    onClick={async () => {
+                      if (!activeId) return
+                      const enabled = !members[id]
+                      setMembers((current) => ({ ...current, [id]: enabled }))
+                      await window.relay.setMemberEnabled(activeId, id, enabled)
                     }}
                   >
-                    <ProviderLogo id={option.id} /> {option.label}
+                    <ProviderLogo id={id} size={16} />
+                    {PROVIDER_META[id].short}
                   </button>
                 ))}
               </div>
-            )}
-            <div className="composer">
-              <textarea
-                value={draft}
-                placeholder={`Message ${PROVIDER_META[primary].label}`}
-                onChange={(event) => {
-                  const value = event.target.value
-                  setDraft(value)
-                  const match = value.slice(0, event.target.selectionStart).match(/(^|\s)@([a-zA-Z]*)$/)
-                  setMention(match ? match[2].toLowerCase() : null)
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !event.shiftKey) {
-                    event.preventDefault()
-                    void send()
-                  }
-                }}
-              />
-              <button className="primary" onClick={() => void send()} disabled={busy}>
-                Send
-              </button>
             </div>
-          </div>
-        </main>
-
-        {memoryOpen && activeId && (
-          <aside className="memory">
-            <div className="side-head">
-              <h2>Shared memory</h2>
+            {error && <div className="error">{error}</div>}
+            <div className="thread" ref={threadRef}>
+              {messages.length === 0 && (
+                <div className="empty">
+                  <h2>How can Relay help?</h2>
+                  Ask {PROVIDER_META[primary].label}, or tag @chatgpt @claude @grok.
+                </div>
+              )}
+              {messages.map((message) => {
+                const provider = message.provider ?? 'chatgpt'
+                return (
+                  <article key={message.id} className={`turn ${message.role === 'user' ? 'user' : 'assistant'}`}>
+                    {message.role !== 'user' && (
+                      <div className="avatar">
+                        <ProviderLogo id={provider} size={32} />
+                      </div>
+                    )}
+                    <div className={`bubble ${message.role === 'user' ? 'user' : `assistant ${provider}`}`}>
+                      {message.role !== 'user' && <div className="who">{PROVIDER_META[provider].label}</div>}
+                      {message.content ? <Markdown text={message.content} /> : <div className="typing">Working…</div>}
+                    </div>
+                  </article>
+                )
+              })}
             </div>
-            <div className="section">
-              <MemoryEditor
-                onSave={async (content) => {
-                  await window.relay.upsertMemory(activeId, content)
-                  setMemory(await window.relay.listMemory(activeId))
-                }}
-              />
-            </div>
-            {memory.map((item) => (
-              <div key={item.id} className="memory-item">
-                <div>{item.content}</div>
-                <button
-                  className="ghost"
-                  onClick={async () => {
-                    await window.relay.deleteMemory(item.id)
-                    setMemory(await window.relay.listMemory(activeId))
+            <div className="composer-wrap">
+              <p className="route">
+                {draft.includes('@')
+                  ? 'Tagged AIs reply in order'
+                  : `${PROVIDER_META[primary].label} replies unless you tag someone`}
+              </p>
+              {mention !== null && mentionChoices.length > 0 && (
+                <div className="mentions">
+                  {mentionChoices.map((option) => (
+                    <button
+                      key={option.token}
+                      onClick={() => {
+                        setDraft((current) => current.replace(/@([a-zA-Z]*)$/, `${option.token} `))
+                        setMention(null)
+                      }}
+                    >
+                      <ProviderLogo id={option.id} /> {option.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="composer">
+                <textarea
+                  value={draft}
+                  placeholder={`Message ${PROVIDER_META[primary].label}`}
+                  onChange={(event) => {
+                    const value = event.target.value
+                    setDraft(value)
+                    const match = value.slice(0, event.target.selectionStart).match(/(^|\s)@([a-zA-Z]*)$/)
+                    setMention(match ? match[2].toLowerCase() : null)
                   }}
-                >
-                  Remove
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && !event.shiftKey) {
+                      event.preventDefault()
+                      void send()
+                    }
+                  }}
+                />
+                <button className="send" onClick={() => void send()} disabled={busy} aria-label="Send">
+                  ↑
                 </button>
               </div>
-            ))}
-          </aside>
-        )}
+            </div>
+          </main>
+
+          {memoryOpen && activeId && (
+            <aside className="memory">
+              <div className="side-head">
+                <h2>Shared memory</h2>
+              </div>
+              <div className="section">
+                <MemoryEditor
+                  onSave={async (content) => {
+                    await window.relay.upsertMemory(activeId, content)
+                    setMemory(await window.relay.listMemory(activeId))
+                  }}
+                />
+              </div>
+              {memory.map((item) => (
+                <div key={item.id} className="memory-item">
+                  <div>{item.content}</div>
+                  <button
+                    className="ghost"
+                    onClick={async () => {
+                      await window.relay.deleteMemory(item.id)
+                      setMemory(await window.relay.listMemory(activeId))
+                    }}
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </aside>
+          )}
+        </div>
       </div>
 
       {settingsOpen && settings && (
         <SettingsModal
           settings={settings}
+          statuses={statuses}
           onClose={() => setSettingsOpen(false)}
           onSave={async (patch) => {
             setSettings(await window.relay.updateSettings(patch))
@@ -431,10 +461,12 @@ function MemoryEditor({ onSave }: { onSave: (content: string) => Promise<void> }
 
 function SettingsModal({
   settings,
+  statuses,
   onClose,
   onSave
 }: {
   settings: AppSettings
+  statuses: ProviderStatus[]
   onClose: () => void
   onSave: (patch: Partial<AppSettings>) => Promise<void>
 }) {
@@ -458,11 +490,14 @@ function SettingsModal({
             onChange={(event) => setMaxAutoHops(Number(event.target.value))}
           />
         </label>
-        {PROVIDERS.map((id) => (
-          <button key={id} className="ghost" onClick={() => void window.relay.resetProviderSession(id)}>
-            Reset {PROVIDER_META[id].label} session
-          </button>
-        ))}
+        <div className="reset-list">
+          {PROVIDERS.map((id) => (
+            <button key={id} className="ghost" onClick={() => void window.relay.resetProviderSession(id)}>
+              Reset {PROVIDER_META[id].label} session
+              <span className="muted"> · {STATUS_LABEL[statuses.find((item) => item.id === id)?.status ?? 'unknown']}</span>
+            </button>
+          ))}
+        </div>
         <div className="row">
           <button className="ghost" onClick={onClose}>
             Close
@@ -521,7 +556,7 @@ function Onboarding({
         <RelayLogo size={42} />
         <h1>Connect your AIs</h1>
         <p>Sign in with ChatGPT, Claude, or Grok. Then import a chat or start a new group.</p>
-        <div className="row" style={{ justifyContent: 'flex-start', margin: '16px 0' }}>
+        <div className="connect-row">
           {PROVIDERS.map((id) => (
             <button key={id} className="ghost" onClick={() => void onConnect(id)}>
               <ProviderLogo id={id} /> {PROVIDER_META[id].label}

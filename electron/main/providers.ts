@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { BaseWindow, WebContentsView, session } from 'electron'
+import { BaseWindow, BrowserWindow, WebContentsView, session } from 'electron'
 import type { AuthStatus, HistoryTurn, ProviderId, SidebarChat } from '../../shared/types'
 import { PROVIDER_META } from '../../shared/providers'
 import {
@@ -11,6 +11,7 @@ import {
   sendPromptScript
 } from '../adapters/page-script'
 import { getSelectors } from '../adapters/selectors'
+import { attachGoogleAuthUserAgent, installGoogleOAuthCompat } from './google-auth'
 import { chromeUserAgent } from './ua'
 
 export const TOP_BAR = 56
@@ -29,7 +30,7 @@ export class ProviderSession {
     this.partition = `persist:${id}`
     const ses = session.fromPartition(this.partition)
     const ua = chromeUserAgent(ses.getUserAgent())
-    ses.setUserAgent(ua)
+    installGoogleOAuthCompat(ses, ua)
     this.view = new WebContentsView({
       webPreferences: {
         partition: this.partition,
@@ -42,8 +43,8 @@ export class ProviderSession {
         backgroundThrottling: false
       }
     })
-    this.view.webContents.setUserAgent(ua)
-    this.attachPopupHandler()
+    attachGoogleAuthUserAgent(this.view.webContents, ua)
+    this.attachPopupHandler(ua)
     this.view.webContents.on('did-finish-load', () => {
       this.view.webContents.send('provider:selectors', getSelectors(this.id))
       this.onStatus()
@@ -188,7 +189,7 @@ export class ProviderSession {
     })
   }
 
-  private attachPopupHandler(): void {
+  private attachPopupHandler(chromeUa: string): void {
     this.view.webContents.setWindowOpenHandler(() => {
       return {
         action: 'allow',
@@ -200,27 +201,53 @@ export class ProviderSession {
             partition: this.partition,
             sandbox: true,
             contextIsolation: true,
+            nodeIntegration: false,
             backgroundThrottling: false
           }
         }
       }
     })
     this.view.webContents.on('did-create-window', (child) => {
-      const origin = PROVIDER_META[this.id].origin
-      const maybeClose = (next: string) => {
-        try {
-          const parsed = new URL(next)
-          if (parsed.origin === origin && !/login|auth|oauth|challenge/i.test(parsed.href)) {
-            child.close()
-            this.onStatus()
-          }
-        } catch {
-          // ignore invalid urls
+      this.prepareAuthPopup(child, chromeUa)
+    })
+  }
+
+  private prepareAuthPopup(child: BrowserWindow, chromeUa: string): void {
+    attachGoogleAuthUserAgent(child.webContents, chromeUa)
+    child.webContents.setWindowOpenHandler(() => ({
+      action: 'allow',
+      overrideBrowserWindowOptions: {
+        width: 520,
+        height: 740,
+        autoHideMenuBar: true,
+        webPreferences: {
+          partition: this.partition,
+          sandbox: true,
+          contextIsolation: true,
+          nodeIntegration: false,
+          backgroundThrottling: false
         }
       }
-      child.webContents.on('did-navigate', (_event, next) => maybeClose(next))
-      child.webContents.on('did-redirect-navigation', (_event, next) => maybeClose(next))
+    }))
+    child.webContents.on('did-create-window', (nested) => {
+      this.prepareAuthPopup(nested, chromeUa)
     })
+
+    const origin = PROVIDER_META[this.id].origin
+    const maybeClose = (next: string) => {
+      try {
+        const parsed = new URL(next)
+        if (parsed.origin === origin && !/login|auth|oauth|challenge/i.test(parsed.href)) {
+          if (!child.isDestroyed()) child.close()
+          this.onStatus()
+        }
+      } catch {
+        // ignore invalid urls
+      }
+    }
+    child.webContents.on('did-navigate', (_event, next) => maybeClose(next))
+    child.webContents.on('did-redirect-navigation', (_event, next) => maybeClose(next))
+    child.webContents.on('did-finish-load', () => maybeClose(child.webContents.getURL()))
   }
 }
 
