@@ -1,23 +1,25 @@
 :root {
   color-scheme: dark;
-  --sidebar: #161614;
-  --bg: #1c1c1a;
-  --surface: #252522;
-  --surface-2: #222220;
-  --line: #33322e;
-  --line-soft: #33322e;
-  --text: #eae8e2;
-  --muted: #ada9a0;
-  --muted-2: #ada9a0;
-  --faint: #ada9a0;
-  --accent: #9bc5b3;
-  --hover: #222220;
-  --active: #302f2b;
-  --user: #2a2a26;
-  --btn-bg: #eae8e2;
-  --btn-text: #141413;
+  --sidebar: #121916;
+  --bg: #1B211E;
+  --surface: #242C28;
+  --surface-2: #202723;
+  --line: #333D38;
+  --line-soft: #2B3430;
+  --text: #E5EBE8;
+  --muted: #A4B4AC;
+  --muted-2: #A4B4AC;
+  --faint: #A4B4AC;
+  --accent: #90CEB2;
+  --hover: #222B26;
+  --active: #28352F;
+  --user: #252F2A;
+  --btn-bg: #E5EBE8;
+  --btn-text: #131916;
+  --toggle: #414C47;
+  --toggle-border: #54615B;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
-  --overlay: rgba(12, 12, 10, 0.46);
+  --overlay: rgba(9, 12, 11, 0.46);
   --radius: 12px;
   --sidebar-width: 240px;
   --titlebar: 48px;
@@ -28,23 +30,26 @@
 html.light,
 .app.light {
   color-scheme: light;
-  --sidebar: #edebe6;
-  --bg: #faf9f6;
-  --surface: #ffffff;
-  --surface-2: #faf9f6;
-  --line: #dad7d0;
-  --line-soft: #dad7d0;
-  --text: #22211e;
-  --muted: #625f58;
-  --muted-2: #625f58;
-  --faint: #625f58;
-  --accent: #2f5d50;
-  --hover: #e3e0d9;
-  --active: #dcdbd3;
-  --user: #eeece6;
-  --btn-bg: #24231f;
-  --btn-text: #ffffff;
-  --overlay: rgba(34, 33, 30, 0.28);
+  --sidebar: #E1EEE8;
+  --bg: #F7FCF9;
+  --surface: #FDFEFE;
+  --surface-2: #F1F8F5;
+  --line: #CBDAD3;
+  --line-soft: #DBE6E1;
+  --text: #1E2422;
+  --muted: #4C5B54;
+  --muted-2: #4C5B54;
+  --faint: #4C5B54;
+  --accent: #19654B;
+  --hover: #D6E5DD;
+  --active: #C7DBD2;
+  --user: #E7F2EC;
+  --btn-bg: #1E2422;
+  --btn-text: #FFFFFF;
+  --toggle: #BECDC6;
+  --toggle-border: #A4B4AC;
+  --overlay: rgba(30, 36, 34, 0.28);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
 * { box-sizing: border-box; }
@@ -679,15 +684,10 @@ button { cursor: pointer; }
   width: 36px;
   height: 20px;
   border-radius: 99px;
-  background: #4a4842;
-  border: 1px solid #5c5a54;
+  background: var(--toggle);
+  border: 1px solid var(--toggle-border);
   position: relative;
   flex: 0 0 auto;
-}
-.app.light .toggle,
-html.light .toggle {
-  background: #cfcbc3;
-  border-color: #b7b3aa;
 }
 .toggle.on {
   background: var(--accent);
@@ -981,13 +981,11 @@ html.light .toggle {
 }
 
 .provider-logo, .relay-logo { display: block; flex: 0 0 auto; }
-.relay-logo-accent { fill: #9bc5b3; }
-html.light .relay-logo-accent,
-.app.light .relay-logo-accent { fill: #2f5d50; }
-.relay-logo-cut { fill: var(--sidebar); }
-.onboard .relay-logo-cut,
-.signin-sheet .relay-logo-cut { fill: var(--surface); }
-.onboard .relay-logo-cut { fill: var(--bg); }
+.relay-logo-sage { fill: #91B9A7; }
+.relay-logo-terra { fill: #D97859; }
+.relay-logo-center { fill: #FFFFFF; }
+html.light .relay-logo-center,
+.app.light .relay-logo-center { fill: #1B4B3F; }
 
 .search-modal input { width: 100%; margin-bottom: 10px; }
 .handoff-pop {

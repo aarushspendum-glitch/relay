@@ -46,6 +46,7 @@ import {
   statusCopy,
   yourAiAction
 } from './ui'
+import { SIDEBAR_MAX, SIDEBAR_MIN, readSidebarWidth } from './sidebar'
 
 const MENTION_OPTIONS = [
   { token: '@chatgpt', label: 'ChatGPT', id: 'chatgpt' as const, grokBot: false },
@@ -53,20 +54,6 @@ const MENTION_OPTIONS = [
   { token: '@grok', label: 'Grok Bot', id: 'grok' as const, grokBot: true },
   { token: '@grok', label: 'Grok', id: 'grok' as const, grokBot: false }
 ]
-
-const SIDEBAR_MIN = 208
-const SIDEBAR_MAX = 300
-const SIDEBAR_DEFAULT = 240
-
-function readSidebarWidth(): number {
-  try {
-    const stored = Number(localStorage.getItem('relay.sidebarWidth'))
-    if (Number.isFinite(stored)) return Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, stored))
-  } catch {
-    // ignore unavailable storage
-  }
-  return SIDEBAR_DEFAULT
-}
 
 function UserText({ text }: { text: string }) {
   const parts = text.split(/(@(?:chatgpt|claude|grok)\b)/gi)

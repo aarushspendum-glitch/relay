@@ -1,25 +1,57 @@
 #!/usr/bin/env python3
-"""Generate Relay Everyday Mac app icons from the geometric source mark."""
+"""Generate Relay app icons from the approved 3-bubble sage/terracotta mark."""
 
 from __future__ import annotations
 
 import io
+import math
 import struct
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent
 SIZE = 1024
-PADDING = 102  # ~10% macOS Big Sur+ safe area
+PADDING = 102  # ~10% macOS safe area
 SQUIRCLE_N = 5.0
 
-OBSIDIAN_TOP = (38, 37, 34, 255)  # #262522
-OBSIDIAN_BOTTOM = (26, 26, 24, 255)  # #1A1A18
-IVORY = (250, 249, 246, 255)  # #FAF9F6
-SAGE = (155, 197, 179, 255)  # #9BC5B3
-HIGHLIGHT = (250, 249, 246, 46)
+TILE = "#1B4B3F"
+SAGE = "#91B9A7"
+TERRACOTTA = "#D97859"
+WHITE = "#FFFFFF"
+
+# Geometry on the 1024 master, measured from the approved mark and scaled into
+# the padded macOS squircle. Left/right modules are mirrors of each other.
+LEFT = dict(x=167.0, y=339.0, w=314.0, h=250.0, r=46.0)
+RIGHT = dict(x=543.0, y=339.0, w=314.0, h=250.0, r=46.0)
+CENTER = dict(x=357.0, y=400.0, w=310.0, h=235.0, r=46.0)
+
+LEFT_TAIL = dict(inset=54.0, width=90.0, height=77.0)
+RIGHT_TAIL = dict(inset=54.0, width=90.0, height=77.0)
+CENTER_TAIL = dict(half_base=42.0, height=66.0)
+
+
+def hex_rgba(value: str) -> tuple[int, int, int, int]:
+    value = value.lstrip("#")
+    return (int(value[0:2], 16), int(value[2:4], 16), int(value[4:6], 16), 255)
+
+
+def squircle_path(size: int = SIZE, padding: float = PADDING, n: float = SQUIRCLE_N, steps: int = 256) -> str:
+    cx = cy = size / 2
+    radius = (size - 2 * padding) / 2
+    points: list[tuple[float, float]] = []
+    for i in range(steps):
+        t = 2 * math.pi * i / steps
+        ct = math.cos(t)
+        st = math.sin(t)
+        x = cx + radius * math.copysign(abs(ct) ** (2 / n), ct)
+        y = cy + radius * math.copysign(abs(st) ** (2 / n), st)
+        points.append((x, y))
+    cmds = [f"M{points[0][0]:.3f} {points[0][1]:.3f}"]
+    cmds.extend(f"L{x:.3f} {y:.3f}" for x, y in points[1:])
+    cmds.append("Z")
+    return " ".join(cmds)
 
 
 def squircle_mask(size: int, padding: float, n: float = SQUIRCLE_N) -> Image.Image:
@@ -29,78 +61,144 @@ def squircle_mask(size: int, padding: float, n: float = SQUIRCLE_N) -> Image.Ima
     nx = np.abs((xx - cx) / radius)
     ny = np.abs((yy - cy) / radius)
     field = nx**n + ny**n
-    # Soft edge for anti-aliasing.
     edge = np.clip((1.02 - field) / 0.04, 0, 1)
     return Image.fromarray((edge * 255).astype(np.uint8), mode="L")
 
 
-def vertical_gradient(size: int, top: tuple[int, int, int, int], bottom: tuple[int, int, int, int]) -> Image.Image:
-    t = np.linspace(0, 1, size, dtype=np.float32)[:, None]
-    top_a = np.array(top, dtype=np.float32)
-    bot_a = np.array(bottom, dtype=np.float32)
-    row = top_a * (1 - t) + bot_a * t
-    arr = np.repeat(row[:, None, :], size, axis=1).astype(np.uint8)
-    return Image.fromarray(arr, mode="RGBA")
+def rounded_rect_path(x: float, y: float, w: float, h: float, r: float) -> str:
+    r = min(r, w / 2, h / 2)
+    return (
+        f"M{x + r:.3f} {y:.3f} "
+        f"H{x + w - r:.3f} "
+        f"A{r:.3f} {r:.3f} 0 0 1 {x + w:.3f} {y + r:.3f} "
+        f"V{y + h - r:.3f} "
+        f"A{r:.3f} {r:.3f} 0 0 1 {x + w - r:.3f} {y + h:.3f} "
+        f"H{x + r:.3f} "
+        f"A{r:.3f} {r:.3f} 0 0 1 {x:.3f} {y + h - r:.3f} "
+        f"V{y + r:.3f} "
+        f"A{r:.3f} {r:.3f} 0 0 1 {x + r:.3f} {y:.3f} Z"
+    )
 
 
-def draw_mark(draw: ImageDraw.ImageDraw, scale: float, origin: tuple[float, float]) -> None:
-    """Dual-node handoff: ivory source node, ivory relay bar, sage destination node."""
-    ox, oy = origin
-
-    def box(x: float, y: float, w: float, h: float) -> tuple[float, float, float, float]:
-        return (ox + x * scale, oy + y * scale, ox + (x + w) * scale, oy + (y + h) * scale)
-
-    radius = 50 * scale
-    # Left node
-    draw.rounded_rectangle(box(0, 78, 160, 160), radius=radius, fill=IVORY)
-    # Relay bar
-    draw.rounded_rectangle(box(140, 140, 128, 36), radius=18 * scale, fill=IVORY)
-    # Right node
-    draw.rounded_rectangle(box(248, 78, 160, 160), radius=radius, fill=SAGE)
-    # Forward chevron cut into the destination node
-    chevron = [
-        (ox + 304 * scale, oy + 118 * scale),
-        (ox + 356 * scale, oy + 158 * scale),
-        (ox + 304 * scale, oy + 198 * scale),
-        (ox + 324 * scale, oy + 158 * scale),
-    ]
-    draw.polygon(chevron, fill=OBSIDIAN_BOTTOM)
+def left_tail_path(bubble: dict[str, float], tail: dict[str, float]) -> str:
+    bottom = bubble["y"] + bubble["h"]
+    left = bubble["x"] + tail["inset"]
+    right = left + tail["width"]
+    tip_y = bottom + tail["height"]
+    overlap = 2.0
+    return f"M{left:.3f} {bottom - overlap:.3f} L{left:.3f} {tip_y:.3f} L{right:.3f} {bottom - overlap:.3f} Z"
 
 
-def render_master(size: int = SIZE) -> Image.Image:
+def right_tail_path(bubble: dict[str, float], tail: dict[str, float]) -> str:
+    bottom = bubble["y"] + bubble["h"]
+    right = bubble["x"] + bubble["w"] - tail["inset"]
+    left = right - tail["width"]
+    tip_y = bottom + tail["height"]
+    overlap = 2.0
+    return f"M{right:.3f} {bottom - overlap:.3f} L{right:.3f} {tip_y:.3f} L{left:.3f} {bottom - overlap:.3f} Z"
+
+
+def center_tail_path(bubble: dict[str, float], tail: dict[str, float]) -> str:
+    bottom = bubble["y"] + bubble["h"]
+    cx = bubble["x"] + bubble["w"] / 2
+    overlap = 2.0
+    return (
+        f"M{cx - tail['half_base']:.3f} {bottom - overlap:.3f} "
+        f"L{cx:.3f} {bottom + tail['height']:.3f} "
+        f"L{cx + tail['half_base']:.3f} {bottom - overlap:.3f} Z"
+    )
+
+
+def svg_markup() -> str:
+    squircle = squircle_path()
+    left_body = rounded_rect_path(**LEFT)
+    right_body = rounded_rect_path(**RIGHT)
+    center_body = rounded_rect_path(**CENTER)
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <path d="{squircle}" fill="{TILE}"/>
+  <path d="{left_body}" fill="{SAGE}"/>
+  <path d="{left_tail_path(LEFT, LEFT_TAIL)}" fill="{SAGE}"/>
+  <path d="{right_body}" fill="{TERRACOTTA}"/>
+  <path d="{right_tail_path(RIGHT, RIGHT_TAIL)}" fill="{TERRACOTTA}"/>
+  <path d="{center_body}" fill="{WHITE}"/>
+  <path d="{center_tail_path(CENTER, CENTER_TAIL)}" fill="{WHITE}"/>
+</svg>
+"""
+
+
+def write_svg(path: Path) -> None:
+    path.write_text(svg_markup(), encoding="utf-8")
+
+
+def rasterize_svg(svg: str, size: int) -> Image.Image | None:
+    try:
+        import cairosvg
+    except ImportError:
+        return None
+    png = cairosvg.svg2png(bytestring=svg.encode("utf-8"), output_width=size, output_height=size)
+    return Image.open(io.BytesIO(png)).convert("RGBA")
+
+
+def draw_round_rect(draw: ImageDraw.ImageDraw, bubble: dict[str, float], fill: tuple[int, int, int, int], scale: float) -> None:
+    x = bubble["x"] * scale
+    y = bubble["y"] * scale
+    w = bubble["w"] * scale
+    h = bubble["h"] * scale
+    r = bubble["r"] * scale
+    draw.rounded_rectangle((x, y, x + w, y + h), radius=r, fill=fill)
+
+
+def render_pil(size: int = SIZE) -> Image.Image:
+    scale = size / SIZE
     canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    pad = PADDING * size / SIZE
+    pad = PADDING * scale
     mask = squircle_mask(size, pad)
-
-    shadow = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    shadow_mask = mask.filter(ImageFilter.GaussianBlur(radius=max(8, size * 0.018)))
-    shadow_layer = Image.new("RGBA", (size, size), (0, 0, 0, 90))
-    shadow.paste(shadow_layer, (0, int(size * 0.018)), shadow_mask)
-    canvas = Image.alpha_composite(canvas, shadow)
-
-    tile = vertical_gradient(size, OBSIDIAN_TOP, OBSIDIAN_BOTTOM)
+    tile = Image.new("RGBA", (size, size), hex_rgba(TILE))
     tile.putalpha(mask)
     canvas = Image.alpha_composite(canvas, tile)
 
-    # Delicate inner highlight border, about 2px on the 1024 master.
-    inset = pad + max(1.6, size * 0.0022)
-    inner = squircle_mask(size, inset)
-    ring = Image.fromarray(
-        np.clip(np.array(mask, dtype=np.int16) - np.array(inner, dtype=np.int16), 0, 255).astype(np.uint8),
-        mode="L",
-    )
-    highlight = Image.new("RGBA", (size, size), HIGHLIGHT)
-    canvas.paste(highlight, (0, 0), ring)
-
     mark = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(mark)
-    mark_scale = size / 1024 * 1.22
-    mark_w = 408 * mark_scale
-    mark_h = 316 * mark_scale
-    origin = ((size - mark_w) / 2, (size - mark_h) / 2 + size * 0.01)
-    draw_mark(draw, mark_scale, origin)
+    draw_round_rect(draw, LEFT, hex_rgba(SAGE), scale)
+    draw.polygon(
+        [
+            ((LEFT["x"] + LEFT_TAIL["inset"]) * scale, (LEFT["y"] + LEFT["h"] - 2) * scale),
+            ((LEFT["x"] + LEFT_TAIL["inset"]) * scale, (LEFT["y"] + LEFT["h"] + LEFT_TAIL["height"]) * scale),
+            ((LEFT["x"] + LEFT_TAIL["inset"] + LEFT_TAIL["width"]) * scale, (LEFT["y"] + LEFT["h"] - 2) * scale),
+        ],
+        fill=hex_rgba(SAGE),
+    )
+    draw_round_rect(draw, RIGHT, hex_rgba(TERRACOTTA), scale)
+    right_edge = RIGHT["x"] + RIGHT["w"] - RIGHT_TAIL["inset"]
+    draw.polygon(
+        [
+            (right_edge * scale, (RIGHT["y"] + RIGHT["h"] - 2) * scale),
+            (right_edge * scale, (RIGHT["y"] + RIGHT["h"] + RIGHT_TAIL["height"]) * scale),
+            ((right_edge - RIGHT_TAIL["width"]) * scale, (RIGHT["y"] + RIGHT["h"] - 2) * scale),
+        ],
+        fill=hex_rgba(TERRACOTTA),
+    )
+    draw_round_rect(draw, CENTER, hex_rgba(WHITE), scale)
+    cx = (CENTER["x"] + CENTER["w"] / 2) * scale
+    bottom = (CENTER["y"] + CENTER["h"]) * scale
+    draw.polygon(
+        [
+            (cx - CENTER_TAIL["half_base"] * scale, bottom - 2 * scale),
+            (cx, bottom + CENTER_TAIL["height"] * scale),
+            (cx + CENTER_TAIL["half_base"] * scale, bottom - 2 * scale),
+        ],
+        fill=hex_rgba(WHITE),
+    )
     canvas = Image.alpha_composite(canvas, mark)
     return canvas
+
+
+def render_master(size: int = SIZE) -> Image.Image:
+    svg = svg_markup()
+    rendered = rasterize_svg(svg, size)
+    if rendered is not None:
+        return rendered
+    return render_pil(size)
 
 
 def png_bytes(image: Image.Image) -> bytes:
@@ -110,7 +208,6 @@ def png_bytes(image: Image.Image) -> bytes:
 
 
 def write_icns(path: Path, master: Image.Image) -> None:
-    # PNG-backed ICNS types used by modern macOS.
     entries = [
         (b"icp4", 16),
         (b"icp5", 32),
@@ -132,50 +229,19 @@ def write_icns(path: Path, master: Image.Image) -> None:
     path.write_bytes(b"icns" + struct.pack(">I", 8 + len(body)) + body)
 
 
-def write_svg(path: Path) -> None:
-    path.write_text(
-        """<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
-  <defs>
-    <linearGradient id="tile" x1="512" y1="102" x2="512" y2="922" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#262522"/>
-      <stop offset="1" stop-color="#1A1A18"/>
-    </linearGradient>
-    <filter id="shadow" x="40" y="70" width="944" height="944" filterUnits="userSpaceOnUse">
-      <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#000000" flood-opacity="0.28"/>
-    </filter>
-    <clipPath id="squircle">
-      <path d="M512 102c168 0 268 18 328 78s78 160 78 332-18 272-78 332-160 78-328 78-268-18-328-78-78-160-78-332 18-272 78-332 160-78 328-78Z"/>
-    </clipPath>
-  </defs>
-  <g filter="url(#shadow)">
-    <path d="M512 102c168 0 268 18 328 78s78 160 78 332-18 272-78 332-160 78-328 78-268-18-328-78-78-160-78-332 18-272 78-332 160-78 328-78Z" fill="url(#tile)"/>
-  </g>
-  <path d="M512 114c160 0 256 17 312 73s73 152 73 325-17 269-73 325-152 73-325 73-256-17-312-73-73-152-73-325 17-269 73-325 152-73 312-73Z" fill="none" stroke="#FAF9F6" stroke-opacity="0.18" stroke-width="2"/>
-  <g transform="translate(263 354)">
-    <rect x="0" y="78" width="160" height="160" rx="50" fill="#FAF9F6"/>
-    <rect x="140" y="140" width="128" height="36" rx="18" fill="#FAF9F6"/>
-    <rect x="248" y="78" width="160" height="160" rx="50" fill="#9BC5B3"/>
-    <path d="M304 118 356 158 304 198 324 158Z" fill="#1A1A18"/>
-  </g>
-</svg>
-""",
-        encoding="utf-8",
-    )
-
-
 def main() -> None:
+    write_svg(ROOT / "icon.svg")
     master = render_master(SIZE)
     master.save(ROOT / "icon.png", format="PNG")
     master.resize((512, 512), Image.Resampling.LANCZOS).save(ROOT / "icon-512.png", format="PNG")
     write_icns(ROOT / "icon.icns", master)
     ico_sizes = [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
     master.save(ROOT / "icon.ico", format="ICO", sizes=ico_sizes)
-    write_svg(ROOT / "icon.svg")
 
     favicon_dir = ROOT.parent / "src"
     master.resize((32, 32), Image.Resampling.LANCZOS).save(favicon_dir / "favicon.png", format="PNG")
     master.resize((180, 180), Image.Resampling.LANCZOS).save(favicon_dir / "apple-touch-icon.png", format="PNG")
-    print("Wrote icon.png, icon-512.png, icon.icns, icon.ico, icon.svg, and renderer favicons")
+    print("Wrote icon.svg, icon.png, icon-512.png, icon.icns, icon.ico, and renderer favicons")
 
 
 if __name__ == "__main__":
