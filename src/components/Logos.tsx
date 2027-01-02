@@ -1,52 +1,117 @@
+import type { ReactNode } from 'react'
 import type { ProviderId } from '../../shared/types'
 
 export function RelayLogo({ size = 22 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden>
-      <rect width="32" height="32" rx="10" fill="#ececec" />
-      <path
-        d="M8.2 11.2c0-1.5 1.2-2.7 2.7-2.7h6.4c1.5 0 2.7 1.2 2.7 2.7v3.8c0 1.5-1.2 2.7-2.7 2.7h-3.1l-3.1 2.4c-.5.4-1.2 0-1.2-.6v-1.8h-.1c-1.5 0-2.6-1.2-2.6-2.7v-3.8Z"
-        fill="#171717"
-      />
-      <path
-        d="M14.2 16.6c0-1.5 1.2-2.7 2.7-2.7h6.4c1.5 0 2.7 1.2 2.7 2.7v3.8c0 1.5-1.2 2.7-2.7 2.7h-1.1v1.7c0 .6-.7 1-1.2.6l-3-2.3h-1.1c-1.5 0-2.7-1.2-2.7-2.7v-3.8Z"
-        fill="#10a37f"
-      />
+      <rect width="32" height="32" rx="9" fill="#7b56e9" />
+      <path d="M16 6.4 25.2 11.2 16 16 6.8 11.2 16 6.4Z" fill="#d7ccff" />
+      <path d="M16 12.2 25.2 17 16 21.8 6.8 17 16 12.2Z" fill="#b9a6ff" />
+      <path d="M16 18 25.2 22.8 16 27.6 6.8 22.8 16 18Z" fill="#f4f0ff" />
     </svg>
   )
 }
 
-export function ProviderLogo({ id, size = 18 }: { id: ProviderId; size?: number }) {
+export function RelayMark({ size = 72 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 88 88" aria-hidden>
+      <defs>
+        <linearGradient id="relayMark" x1="18" y1="8" x2="74" y2="82" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#b9a6ff" />
+          <stop offset="1" stopColor="#7b56e9" />
+        </linearGradient>
+      </defs>
+      <rect width="88" height="88" rx="24" fill="url(#relayMark)" />
+      <path d="M44 18 68 30.5 44 43 20 30.5 44 18Z" fill="#efeaff" />
+      <path d="M44 33.5 68 46 44 58.5 20 46 44 33.5Z" fill="#d9ceff" />
+      <path d="M44 49 68 61.5 44 74 20 61.5 44 49Z" fill="#ffffff" />
+    </svg>
+  )
+}
+
+function Tile({
+  size,
+  bg,
+  glow,
+  children
+}: {
+  size: number
+  bg: string
+  glow: string
+  children: ReactNode
+}) {
+  return (
+    <span
+      className="provider-tile"
+      style={{
+        width: size,
+        height: size,
+        background: bg,
+        boxShadow: `0 0 18px ${glow}`
+      }}
+    >
+      {children}
+    </span>
+  )
+}
+
+export function ProviderLogo({
+  id,
+  size = 28,
+  grokBot = false
+}: {
+  id: ProviderId
+  size?: number
+  grokBot?: boolean
+}) {
+  const icon = Math.round(size * 0.62)
   if (id === 'chatgpt') {
     return (
-      <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden>
-        <circle cx="16" cy="16" r="16" fill="#10a37f" />
-        <path
-          d="M21.7 13.1c.2-1.6-.6-3.2-2.1-3.9a4.3 4.3 0 0 0-4.6.5 4.3 4.3 0 0 0-4.2 1.5 4.3 4.3 0 0 0-.4 4.6 4.3 4.3 0 0 0 2.1 3.9c-.2 1.6.6 3.2 2.1 3.9a4.3 4.3 0 0 0 4.6-.5 4.3 4.3 0 0 0 4.2-1.5 4.3 4.3 0 0 0 .4-4.6 4.3 4.3 0 0 0-2.1-3.9Z"
-          fill="none"
-          stroke="#fff"
-          strokeWidth="1.6"
-        />
-        <path d="M16 11.4 19.4 13.3v3.9L16 19.1l-3.4-1.9v-3.9L16 11.4Z" fill="#fff" />
-      </svg>
+      <Tile size={size} bg="#15282d" glow="rgba(89, 216, 177, 0.28)">
+        <svg width={icon} height={icon} viewBox="0 0 32 32" aria-hidden>
+          <path
+            d="M21.8 13.2c.2-1.7-.7-3.3-2.2-4a4.4 4.4 0 0 0-4.7.5 4.4 4.4 0 0 0-4.3 1.6 4.4 4.4 0 0 0-.4 4.7 4.4 4.4 0 0 0 2.2 4c-.2 1.7.7 3.3 2.2 4a4.4 4.4 0 0 0 4.7-.5 4.4 4.4 0 0 0 4.3-1.6 4.4 4.4 0 0 0 .4-4.7 4.4 4.4 0 0 0-2.2-4Z"
+            fill="none"
+            stroke="#59d8b1"
+            strokeWidth="1.8"
+          />
+          <path d="M16 11.2 19.6 13.2v4L16 19.2l-3.6-2v-4L16 11.2Z" fill="#59d8b1" />
+        </svg>
+      </Tile>
     )
   }
   if (id === 'claude') {
     return (
-      <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden>
-        <rect width="32" height="32" rx="10" fill="#d97757" />
-        <path
-          d="M16 6.4c.4 3.4 1.2 5.4 2.4 6.6 1.2 1.2 3.2 2 6.6 2.4-3.4.4-5.4 1.2-6.6 2.4-1.2 1.2-2 3.2-2.4 6.6-.4-3.4-1.2-5.4-2.4-6.6-1.2-1.2-3.2-2-6.6-2.4 3.4-.4 5.4-1.2 6.6-2.4 1.2-1.2 2-3.2 2.4-6.6Z"
-          fill="#fff7f2"
-        />
-      </svg>
+      <Tile size={size} bg="#2e1f25" glow="rgba(245, 145, 105, 0.28)">
+        <svg width={icon} height={icon} viewBox="0 0 32 32" aria-hidden>
+          <path
+            d="M16 5.6c.5 3.8 1.4 6 2.7 7.3 1.3 1.3 3.5 2.2 7.3 2.7-3.8.5-6 1.4-7.3 2.7-1.3 1.3-2.2 3.5-2.7 7.3-.5-3.8-1.4-6-2.7-7.3-1.3-1.3-3.5-2.2-7.3-2.7 3.8-.5 6-1.4 7.3-2.7 1.3-1.3 2.2-3.5 2.7-7.3Z"
+            fill="#f59169"
+          />
+        </svg>
+      </Tile>
+    )
+  }
+  if (grokBot) {
+    return (
+      <Tile size={size} bg="#172d42" glow="rgba(137, 211, 255, 0.28)">
+        <svg width={icon} height={icon} viewBox="0 0 32 32" aria-hidden>
+          <rect x="7" y="10" width="18" height="14" rx="5" fill="#89d3ff" />
+          <circle cx="13" cy="17" r="1.7" fill="#172d42" />
+          <circle cx="19" cy="17" r="1.7" fill="#172d42" />
+          <path d="M16 6.5v3.2" stroke="#89d3ff" strokeWidth="1.8" strokeLinecap="round" />
+          <circle cx="16" cy="5.6" r="1.5" fill="#89d3ff" />
+          <path d="M11 24.2h10" stroke="#89d3ff" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+      </Tile>
     )
   }
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden>
-      <rect width="32" height="32" rx="10" fill="#0d0d0d" />
-      <path d="M8.4 23.2 16 8.6l7.6 14.6h-3.3L16 13.8l-4.3 9.4H8.4Z" fill="#f4f4f4" />
-      <path d="M18.8 23.2h4.8L21.2 18l-2.4 5.2Z" fill="#f4f4f4" />
-    </svg>
+    <Tile size={size} bg="#1c1d24" glow="rgba(255, 255, 255, 0.12)">
+      <svg width={icon} height={icon} viewBox="0 0 32 32" aria-hidden>
+        <path d="M8.2 23.4 16 8.4l7.8 15h-3.4L16 13.8l-4.4 9.6H8.2Z" fill="#f5f4fc" />
+        <path d="M18.7 23.4h4.9L21.2 18l-2.5 5.4Z" fill="#f5f4fc" />
+      </svg>
+    </Tile>
   )
 }

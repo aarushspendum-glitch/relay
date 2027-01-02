@@ -53,5 +53,7 @@ describe('sqlite store', () => {
     expect(store.getGroup(group.id)?.primaryProvider).toBe('grok')
     expect(store.listMembers(group.id).find((member) => member.provider === 'claude')?.enabled).toBe(false)
     expect(settings.maxAutoHops).toBe(4)
+    expect(settings.lightTheme).toBe(false)
+    expect(store.updateSettings({ lightTheme: true }).lightTheme).toBe(true)
   })
 })
