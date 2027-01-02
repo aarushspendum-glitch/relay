@@ -1,21 +1,51 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { PROVIDERS, type AppSettings, type AuthStatus, type Group, type MemoryItem, type Message, type ProviderId, type ProviderStatus, type SidebarChat } from '../shared/types'
+import {
+  PROVIDERS,
+  type AppSettings,
+  type AuthStatus,
+  type Group,
+  type MemoryItem,
+  type Message,
+  type ProviderId,
+  type ProviderStatus,
+  type SidebarChat
+} from '../shared/types'
 import { PROVIDER_META } from '../shared/providers'
 import { Markdown } from './components/Markdown'
-import { ProviderLogo, RelayLogo } from './components/Logos'
-
-const STATUS_LABEL: Record<AuthStatus, string> = {
-  signed_in: 'Signed in',
-  signed_out: 'Sign in',
-  verification_needed: 'Verification needed',
-  unknown: 'Sign in'
-}
+import { ProviderLogo, RelayLogo, RelayMark } from './components/Logos'
+import {
+  IconChat,
+  IconChevron,
+  IconClose,
+  IconCloud,
+  IconCopy,
+  IconDesktop,
+  IconHandoff,
+  IconImport,
+  IconLink,
+  IconMore,
+  IconNotes,
+  IconPaperclip,
+  IconPlus,
+  IconReplay,
+  IconRoute,
+  IconSearch,
+  IconSettings,
+  IconSidebar,
+  IconSliders,
+  IconSplit,
+  IconSun
+} from './components/Icons'
+import { IMPORT_SOURCES, PROVIDER_ROLE, YOUR_AI_ROWS, displayName, statusCopy } from './ui'
 
 const MENTION_OPTIONS = [
-  { token: '@chatgpt', label: 'ChatGPT', id: 'chatgpt' as const },
-  { token: '@claude', label: 'Claude', id: 'claude' as const },
-  { token: '@grok', label: 'Grok', id: 'grok' as const }
+  { token: '@chatgpt', label: 'ChatGPT', id: 'chatgpt' as const, grokBot: false },
+  { token: '@claude', label: 'Claude', id: 'claude' as const, grokBot: false },
+  { token: '@grok', label: 'Grok Bot', id: 'grok' as const, grokBot: true },
+  { token: '@grok', label: 'Grok', id: 'grok' as const, grokBot: false }
 ]
+
+type SettingsPane = 'root' | 'models' | 'routing' | 'desktop' | 'backups' | 'help'
 
 export default function App() {
   const [groups, setGroups] = useState<Group[]>([])
@@ -27,19 +57,34 @@ export default function App() {
   const [statuses, setStatuses] = useState<ProviderStatus[]>([])
   const [draft, setDraft] = useState('')
   const [inspecting, setInspecting] = useState<ProviderId | null>(null)
-  const [memoryOpen, setMemoryOpen] = useState(false)
+  const [notesOpen, setNotesOpen] = useState(false)
+  const [splitView, setSplitView] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsPane, setSettingsPane] = useState<SettingsPane>('root')
+  const [yourAisOpen, setYourAisOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [importProvider, setImportProvider] = useState<ProviderId | null>(null)
+  const [importGrokBot, setImportGrokBot] = useState(false)
   const [sidebarChats, setSidebarChats] = useState<SidebarChat[]>([])
   const [chatKind, setChatKind] = useState<'chat' | 'code'>('chat')
   const [query, setQuery] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [mention, setMention] = useState<string | null>(null)
+  const [collapsed, setCollapsed] = useState(false)
+  const [primaryMenu, setPrimaryMenu] = useState(false)
+  const [handoffFor, setHandoffFor] = useState<string | null>(null)
+  const [moreFor, setMoreFor] = useState<string | null>(null)
   const threadRef = useRef<HTMLDivElement>(null)
 
   const active = groups.find((group) => group.id === activeId) ?? null
+  const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent)
+  const light = Boolean(settings?.lightTheme)
+  const landing = messages.length === 0
+  const signedInCount = statuses.filter((item) => item.status === 'signed_in').length
 
   async function refreshGroups(selectId?: string) {
     const list = await window.relay.listGroups()
@@ -89,6 +134,22 @@ export default function App() {
     threadRef.current?.scrollTo({ top: threadRef.current.scrollHeight })
   }, [messages])
 
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      const meta = event.metaKey || event.ctrlKey
+      if (meta && event.shiftKey && event.key.toLowerCase() === 'o') {
+        event.preventDefault()
+        void createChat()
+      }
+      if (meta && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setSearchOpen(true)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   const filteredChats = useMemo(() => {
     return sidebarChats.filter((chat) => {
       if (importProvider !== 'grok' && chat.kind !== chatKind) return false
@@ -98,17 +159,26 @@ export default function App() {
   }, [sidebarChats, chatKind, query, importProvider])
 
   const mentionChoices = MENTION_OPTIONS.filter((option) =>
-    mention === null ? false : option.token.slice(1).startsWith(mention) || option.label.toLowerCase().startsWith(mention)
+    mention === null
+      ? false
+      : option.token.slice(1).startsWith(mention) || option.label.toLowerCase().startsWith(mention)
   )
 
-  async function send() {
-    if (!activeId || !draft.trim() || busy) return
-    const text = draft.trim()
+  const visibleGroups = groups.filter((group) => group.name.toLowerCase().includes(searchQuery.toLowerCase()))
+
+  async function createChat() {
+    const group = await window.relay.createGroup('New chat')
+    await refreshGroups(group.id)
+  }
+
+  async function send(text = draft) {
+    if (!activeId || !text.trim() || busy) return
+    const content = text.trim()
     setDraft('')
     setBusy(true)
     setError('')
     try {
-      await window.relay.sendMessage(activeId, text)
+      await window.relay.sendMessage(activeId, content)
       await loadGroup(activeId)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -117,34 +187,111 @@ export default function App() {
     }
   }
 
-  async function openImport(provider: ProviderId) {
+  async function openImport(provider: ProviderId, grokBot = false) {
     setImportProvider(provider)
+    setImportGrokBot(grokBot)
     setQuery('')
     setChatKind('chat')
     const status = statuses.find((item) => item.id === provider)?.status
     if (status !== 'signed_in') {
+      setImportOpen(false)
       await window.relay.showProvider(provider)
       return
     }
     setSidebarChats(await window.relay.listSidebarChats(provider))
   }
 
-  if (!settings) return null
+  async function saveSettings(patch: Partial<AppSettings>) {
+    setSettings(await window.relay.updateSettings(patch))
+  }
 
-  const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent)
+  if (!settings) return <div className="app" />
+
+  const title = landing ? 'General' : active?.name ?? 'General'
+  const primaryLabel = displayName(primary, primary === 'grok')
+  const composer = (
+    <div className="composer-wrap">
+      {mention !== null && mentionChoices.length > 0 && (
+        <div className="mentions">
+          {mentionChoices.map((option) => (
+            <button
+              key={`${option.token}-${option.label}`}
+              onClick={() => {
+                setDraft((current) => current.replace(/@([a-zA-Z]*)$/, `${option.token} `))
+                setMention(null)
+              }}
+            >
+              <ProviderLogo id={option.id} grokBot={option.grokBot} size={22} /> {option.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {primaryMenu && (
+        <div className="provider-menu">
+          {PROVIDERS.map((id) => (
+            <button
+              key={id}
+              className={id === primary ? 'on' : ''}
+              onClick={async () => {
+                setPrimary(id)
+                setPrimaryMenu(false)
+                if (activeId) await window.relay.setPrimary(activeId, id)
+              }}
+            >
+              <ProviderLogo id={id} grokBot={id === 'grok'} size={22} />
+              {displayName(id, id === 'grok')}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="composer">
+        <textarea
+          value={draft}
+          placeholder={`Message ${primaryLabel} or @mention an AI…`}
+          onChange={(event) => {
+            const value = event.target.value
+            setDraft(value)
+            const match = value.slice(0, event.target.selectionStart).match(/(^|\s)@([a-zA-Z]*)$/)
+            setMention(match ? match[2].toLowerCase() : null)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey) {
+              event.preventDefault()
+              void send()
+            }
+          }}
+        />
+        <div className="composer-bar">
+          <button
+            className="icon-ghost"
+            aria-label="Attach"
+            onClick={async () => {
+              const result = await window.relay.importArchive()
+              await refreshGroups()
+              setError(result.imported ? '' : result.skipped ? `Imported ${result.imported}, skipped ${result.skipped}` : '')
+            }}
+          >
+            <IconPaperclip />
+          </button>
+          <button className="primary-pill" onClick={() => setPrimaryMenu((value) => !value)}>
+            <ProviderLogo id={primary} grokBot={primary === 'grok'} size={22} />
+            {primaryLabel}
+            <IconChevron />
+          </button>
+          <button className={`send ${draft.trim() ? 'ready' : ''}`} onClick={() => void send()} disabled={busy || !draft.trim()}>
+            Send
+          </button>
+        </div>
+      </div>
+    </div>
+  )
 
   return (
-    <div className={`app ${inspecting ? 'inspecting' : ''} ${mac ? 'mac' : ''}`}>
+    <div className={`app ${inspecting ? 'inspecting' : ''} ${mac ? 'mac' : ''} ${light ? 'light' : ''} ${collapsed ? 'collapsed' : ''}`}>
       {!settings.onboardingComplete && (
         <Onboarding
           onDone={async () => {
-            const next = await window.relay.updateSettings({ onboardingComplete: true })
-            setSettings(next)
-          }}
-          onConnect={async (provider) => {
-            const next = await window.relay.updateSettings({ onboardingComplete: true })
-            setSettings(next)
-            await window.relay.showProvider(provider)
+            await saveSettings({ onboardingComplete: true })
           }}
         />
       )}
@@ -155,14 +302,14 @@ export default function App() {
           <strong>Relay</strong>
         </div>
         {inspecting && (
-          <button className="primary" onClick={() => void window.relay.hideProvider()}>
+          <button className="back-relay" onClick={() => void window.relay.hideProvider()}>
             Back to Relay
           </button>
         )}
         <div className="spacer" />
         {inspecting && (
           <span className="muted">
-            {PROVIDER_META[inspecting].label} · {STATUS_LABEL[statuses.find((item) => item.id === inspecting)?.status ?? 'unknown']}
+            {PROVIDER_META[inspecting].label} · {statusLabel(statuses.find((item) => item.id === inspecting)?.status ?? 'unknown')}
           </span>
         )}
       </div>
@@ -172,91 +319,65 @@ export default function App() {
           <RelayLogo />
           <strong>Relay</strong>
         </div>
+        <button className="new-chat" onClick={() => void createChat()}>
+          <IconPlus />
+          New chat
+          <span className="kbd">{mac ? '⇧⌘O' : 'Ctrl+Shift+O'}</span>
+        </button>
+        <button className="side-action" onClick={() => setSearchOpen(true)}>
+          <IconSearch />
+          Search chats
+          <span className="kbd">{mac ? '⌘K' : 'Ctrl+K'}</span>
+        </button>
         <button
-          className="new-group"
-          onClick={async () => {
-            const group = await window.relay.createGroup('New group')
-            await refreshGroups(group.id)
+          className="side-action"
+          onClick={() => {
+            setImportOpen(true)
+            setImportProvider(null)
           }}
         >
-          New group
+          <IconImport />
+          Import chat
         </button>
-        <div className="side-label">Groups</div>
-        <div className="group-list">
+
+        <div className="side-label">Project</div>
+        <button className="project-select" type="button">
+          <span className="project-badge">G</span>
+          <span>General</span>
+          <IconChevron />
+        </button>
+        <button className={`notes-link ${notesOpen ? 'on' : ''}`} onClick={() => setNotesOpen((value) => !value)}>
+          <IconNotes />
+          Project notes
+        </button>
+
+        <div className="side-label">Chats</div>
+        <div className="chat-list">
           {groups.map((group) => (
             <button
               key={group.id}
-              className={`group-item ${group.id === activeId ? 'active' : ''}`}
+              className={`chat-item ${group.id === activeId ? 'active' : ''}`}
               onClick={() => void loadGroup(group.id)}
             >
+              <IconChat />
               {group.name}
             </button>
           ))}
         </div>
-        <div className="side-label">Providers</div>
-        <div className="provider-list">
-          {PROVIDERS.map((id) => {
-            const status = statuses.find((item) => item.id === id)?.status ?? 'unknown'
-            return (
-              <button key={id} className={`provider-card ${status}`} onClick={() => void openImport(id)}>
-                <ProviderLogo id={id} size={28} />
-                <div className="meta">
-                  <strong>{PROVIDER_META[id].label}</strong>
-                  <div className="status">{STATUS_LABEL[status]}</div>
-                </div>
-                <i className={`dot ${status}`} />
-              </button>
-            )
-          })}
-        </div>
-        {importProvider && (
-          <div className="import-panel">
-            {importProvider !== 'grok' && (
-              <div className="tabs">
-                <button className={chatKind === 'chat' ? 'on' : ''} onClick={() => setChatKind('chat')}>
-                  Chat
-                </button>
-                <button className={chatKind === 'code' ? 'on' : ''} onClick={() => setChatKind('code')}>
-                  {importProvider === 'chatgpt' ? 'Codex' : 'Code'}
-                </button>
-              </div>
-            )}
-            <input
-              className="search"
-              placeholder="Search projects and chats"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-            <div className="chat-list">
-              {filteredChats.map((chat) => (
-                <button
-                  key={chat.id}
-                  className="chat-item"
-                  onClick={async () => {
-                    const group = await window.relay.importSidebarChat(importProvider, chat)
-                    await refreshGroups(group.id)
-                  }}
-                >
-                  <div>{chat.title}</div>
-                  {chat.project && <div className="muted">{chat.project}</div>}
-                </button>
-              ))}
-              {filteredChats.length === 0 && <div className="muted">No chats found</div>}
-            </div>
-          </div>
-        )}
+
         <div className="side-foot">
+          <button type="button" title="Saved locally on this computer">
+            <IconCloud />
+            Cloud saves
+          </button>
           <button
-            className="side-link"
-            onClick={async () => {
-              const result = await window.relay.importArchive()
-              await refreshGroups()
-              setError(result.imported ? '' : `Imported ${result.imported}, skipped ${result.skipped}`)
+            type="button"
+            onClick={() => {
+              setSettingsPane('root')
+              setSettingsOpen(true)
             }}
           >
-            Import archive ZIP
-          </button>
-          <button className="side-link" onClick={() => setSettingsOpen(true)}>
+            <IconSettings />
             Settings
           </button>
         </div>
@@ -264,140 +385,151 @@ export default function App() {
 
       <div className="workspace">
         <header className="topbar">
-          <div className="chat-title">{active?.name ?? 'Relay'}</div>
-          <div className="pills">
-            {PROVIDERS.map((id) => {
-              const status = statuses.find((item) => item.id === id)?.status ?? 'unknown'
-              return (
-                <button key={id} className={`pill ${status}`} onClick={() => void window.relay.showProvider(id)}>
-                  <ProviderLogo id={id} />
-                  <strong>{PROVIDER_META[id].label}</strong>
-                  <span>{STATUS_LABEL[status]}</span>
-                </button>
-              )
-            })}
-          </div>
+          <button className="icon-ghost" onClick={() => setCollapsed((value) => !value)} aria-label="Toggle sidebar">
+            <IconSidebar />
+          </button>
+          <div className="chat-title">{title}</div>
+          {!landing && active?.name === 'Focus timer' && <span className="example-tag">Example</span>}
           <div className="spacer" />
-          <button className="ghost" onClick={() => setMemoryOpen((value) => !value)}>
-            Memory
+          <button className="your-ais" onClick={() => setYourAisOpen(true)}>
+            <IconLink />
+            Your AIs
+            <span className="status-mini">{signedInCount ? `${signedInCount} connected` : 'Import only'}</span>
+            <IconChevron />
           </button>
-          <button className="ghost" onClick={() => setSettingsOpen(true)}>
-            Settings
-          </button>
+          {!landing && (
+            <>
+              <button
+                className="top-chip"
+                onClick={() => {
+                  const lastUser = [...messages].reverse().find((message) => message.role === 'user')
+                  if (lastUser) void send(lastUser.content)
+                }}
+              >
+                <IconReplay />
+                Replay
+              </button>
+              <button className="icon-ghost" onClick={() => setSplitView((value) => !value)} aria-label="Split view">
+                <IconSplit />
+              </button>
+              <button className="icon-ghost" aria-label="Chat options" onClick={() => setMoreFor(moreFor ? null : 'chat')}>
+                <IconMore />
+              </button>
+            </>
+          )}
         </header>
 
         <div className="body">
-          <main className="chat">
-            <div className="chat-head">
-              <label className="primary-select">
-                Primary
-                <select
-                  value={primary}
-                  onChange={async (event) => {
-                    const provider = event.target.value as ProviderId
-                    setPrimary(provider)
-                    if (activeId) await window.relay.setPrimary(activeId, provider)
-                  }}
-                >
-                  {PROVIDERS.map((id) => (
-                    <option key={id} value={id}>
-                      {PROVIDER_META[id].label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <div className="members">
-                {PROVIDERS.map((id) => (
-                  <button
-                    key={id}
-                    className={`member ${members[id] ? '' : 'off'}`}
-                    onClick={async () => {
-                      if (!activeId) return
-                      const enabled = !members[id]
-                      setMembers((current) => ({ ...current, [id]: enabled }))
-                      await window.relay.setMemberEnabled(activeId, id, enabled)
-                    }}
-                  >
-                    <ProviderLogo id={id} size={16} />
-                    {PROVIDER_META[id].short}
-                  </button>
-                ))}
-              </div>
-            </div>
+          <main className={`chat ${landing ? '' : 'has-thread'}`}>
             {error && <div className="error">{error}</div>}
-            <div className="thread" ref={threadRef}>
-              {messages.length === 0 && (
-                <div className="empty">
-                  <h2>How can Relay help?</h2>
-                  Ask {PROVIDER_META[primary].label}, or tag @chatgpt @claude @grok.
+            {landing ? (
+              <div className="landing">
+                <div className="tile-row">
+                  <ProviderLogo id="grok" grokBot size={52} />
+                  <ProviderLogo id="chatgpt" size={56} />
+                  <ProviderLogo id="claude" size={52} />
                 </div>
-              )}
-              {messages.map((message) => {
-                const provider = message.provider ?? 'chatgpt'
-                return (
-                  <article key={message.id} className={`turn ${message.role === 'user' ? 'user' : 'assistant'}`}>
-                    {message.role !== 'user' && (
-                      <div className="avatar">
-                        <ProviderLogo id={provider} size={32} />
+                <h1>Start a group chat</h1>
+                <p>Import is ready. Enable replies to chat here.</p>
+                {composer}
+              </div>
+            ) : (
+              <div className="thread" ref={threadRef}>
+                {messages.map((message) => {
+                  const provider = message.provider ?? 'chatgpt'
+                  const grokBot = provider === 'grok'
+                  if (message.role === 'user') {
+                    return (
+                      <article key={message.id} className="turn user">
+                        <div className="you-label">You</div>
+                        <div className="bubble user">{message.content}</div>
+                      </article>
+                    )
+                  }
+                  return (
+                    <article key={message.id} className="turn assistant">
+                      <div className="assistant-head">
+                        <ProviderLogo id={provider} grokBot={grokBot} size={32} />
+                        <strong>{displayName(provider, grokBot)}</strong>
+                        <span className="role-tag">{PROVIDER_ROLE[provider]}</span>
                       </div>
-                    )}
-                    <div className={`bubble ${message.role === 'user' ? 'user' : `assistant ${provider}`}`}>
-                      {message.role !== 'user' && <div className="who">{PROVIDER_META[provider].label}</div>}
-                      {message.content ? <Markdown text={message.content} /> : <div className="typing">Working…</div>}
-                    </div>
-                  </article>
-                )
-              })}
-            </div>
-            <div className="composer-wrap">
-              <p className="route">
-                {draft.includes('@')
-                  ? 'Tagged AIs reply in order'
-                  : `${PROVIDER_META[primary].label} replies unless you tag someone`}
-              </p>
-              {mention !== null && mentionChoices.length > 0 && (
-                <div className="mentions">
-                  {mentionChoices.map((option) => (
-                    <button
-                      key={option.token}
-                      onClick={() => {
-                        setDraft((current) => current.replace(/@([a-zA-Z]*)$/, `${option.token} `))
-                        setMention(null)
-                      }}
-                    >
-                      <ProviderLogo id={option.id} /> {option.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <div className="composer">
-                <textarea
-                  value={draft}
-                  placeholder={`Message ${PROVIDER_META[primary].label}`}
-                  onChange={(event) => {
-                    const value = event.target.value
-                    setDraft(value)
-                    const match = value.slice(0, event.target.selectionStart).match(/(^|\s)@([a-zA-Z]*)$/)
-                    setMention(match ? match[2].toLowerCase() : null)
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' && !event.shiftKey) {
-                      event.preventDefault()
-                      void send()
-                    }
-                  }}
-                />
-                <button className="send" onClick={() => void send()} disabled={busy} aria-label="Send">
-                  ↑
+                      <div className="assistant-body">
+                        {message.content ? <Markdown text={message.content} /> : <div className="typing">Working…</div>}
+                      </div>
+                      {message.content && (
+                        <div className="turn-actions">
+                          <button className="handoff" onClick={() => setHandoffFor(handoffFor === message.id ? null : message.id)}>
+                            <IconHandoff />
+                            Hand off
+                          </button>
+                          <div className="right">
+                            <button
+                              className="icon-ghost"
+                              aria-label="Copy"
+                              onClick={() => void navigator.clipboard.writeText(message.content)}
+                            >
+                              <IconCopy />
+                            </button>
+                            <button className="icon-ghost" aria-label="More" onClick={() => setMoreFor(moreFor === message.id ? null : message.id)}>
+                              <IconMore />
+                            </button>
+                          </div>
+                          {handoffFor === message.id && (
+                            <div className="provider-menu" style={{ position: 'relative', bottom: 'auto', left: 8 }}>
+                              {PROVIDERS.filter((id) => id !== provider).map((id) => (
+                                <button
+                                  key={id}
+                                  onClick={() => {
+                                    setHandoffFor(null)
+                                    void send(`@${id} Continue from this reply:\n\n${message.content}`)
+                                  }}
+                                >
+                                  <ProviderLogo id={id} grokBot={id === 'grok'} size={22} />
+                                  {displayName(id, id === 'grok')}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                          {moreFor === message.id && (
+                            <div className="provider-menu" style={{ position: 'relative', bottom: 'auto', left: 8 }}>
+                              <button onClick={() => void window.relay.showProvider(provider)}>Inspect view</button>
+                              <button
+                                onClick={() => {
+                                  void navigator.clipboard.writeText(message.content)
+                                  setMoreFor(null)
+                                }}
+                              >
+                                Copy reply
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </article>
+                  )
+                })}
+                <button className="latest-pill" onClick={() => threadRef.current?.scrollTo({ top: threadRef.current.scrollHeight })}>
+                  Latest messages
                 </button>
               </div>
-            </div>
+            )}
+
+            {!landing && composer}
           </main>
 
-          {memoryOpen && activeId && (
-            <aside className="memory">
+          {(notesOpen || splitView) && activeId && (
+            <aside className={`notes-panel ${splitView ? 'split-notes' : ''}`}>
               <div className="side-head">
-                <h2>Shared memory</h2>
+                <h2>Project notes</h2>
+                <button
+                  className="icon-ghost"
+                  onClick={() => {
+                    setNotesOpen(false)
+                    setSplitView(false)
+                  }}
+                >
+                  <IconClose />
+                </button>
               </div>
               <div className="section">
                 <MemoryEditor
@@ -426,18 +558,218 @@ export default function App() {
         </div>
       </div>
 
+      {moreFor === 'chat' && activeId && (
+        <div className="provider-menu" style={{ position: 'fixed', top: 58, right: 16, left: 'auto', bottom: 'auto' }}>
+          <button
+            onClick={async () => {
+              const name = window.prompt('Rename chat', active?.name ?? '')
+              if (name?.trim()) {
+                await window.relay.renameGroup(activeId, name.trim())
+                await refreshGroups(activeId)
+              }
+              setMoreFor(null)
+            }}
+          >
+            Rename chat
+          </button>
+          <button
+            onClick={async () => {
+              await window.relay.deleteGroup(activeId)
+              setMoreFor(null)
+              setActiveId(null)
+              await refreshGroups()
+            }}
+          >
+            Delete chat
+          </button>
+        </div>
+      )}
+
+      {searchOpen && (
+        <div className="modal-back" onClick={() => setSearchOpen(false)}>
+          <div className="modal search-modal" onClick={(event) => event.stopPropagation()}>
+            <div className="modal-head">
+              <h2>Search chats</h2>
+              <button className="icon-ghost" onClick={() => setSearchOpen(false)}>
+                <IconClose />
+              </button>
+            </div>
+            <input
+              className="search"
+              autoFocus
+              placeholder="Search chats"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+            />
+            <div className="import-list">
+              {visibleGroups.map((group) => (
+                <button
+                  key={group.id}
+                  className="import-chat"
+                  onClick={() => {
+                    setSearchOpen(false)
+                    void loadGroup(group.id)
+                  }}
+                >
+                  {group.name}
+                </button>
+              ))}
+              {visibleGroups.length === 0 && <div className="muted">No chats found</div>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {importOpen && (
+        <div className="modal-back" onClick={() => setImportOpen(false)}>
+          <div className="modal" onClick={(event) => event.stopPropagation()}>
+            <div className="modal-head">
+              <h2>{importProvider ? `Import from ${displayName(importProvider, importGrokBot)}` : 'Import a chat'}</h2>
+              <button className="icon-ghost" onClick={() => setImportOpen(false)}>
+                <IconClose />
+              </button>
+            </div>
+            {!importProvider &&
+              IMPORT_SOURCES.map((source) => (
+                <button
+                  key={source.key}
+                  className="modal-row"
+                  onClick={() => void openImport(source.provider, Boolean(source.grokBot))}
+                >
+                  <ProviderLogo id={source.provider} grokBot={source.grokBot} size={36} />
+                  <div>
+                    <strong>{source.label}</strong>
+                    <div className="hint">{source.hint}</div>
+                  </div>
+                  <span className="chev">
+                    <IconChevron dir="right" />
+                  </span>
+                </button>
+              ))}
+            {importProvider && (
+              <>
+                {importProvider !== 'grok' && (
+                  <div className="tabs">
+                    <button className={chatKind === 'chat' ? 'on' : ''} onClick={() => setChatKind('chat')}>
+                      Chat
+                    </button>
+                    <button className={chatKind === 'code' ? 'on' : ''} onClick={() => setChatKind('code')}>
+                      {importProvider === 'chatgpt' ? 'Codex' : 'Code'}
+                    </button>
+                  </div>
+                )}
+                <input
+                  className="search"
+                  placeholder="Search projects and chats"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  style={{ width: '100%', marginBottom: 8 }}
+                />
+                <div className="import-list">
+                  {filteredChats.map((chat) => (
+                    <button
+                      key={chat.id}
+                      className="import-chat"
+                      onClick={async () => {
+                        const group = await window.relay.importSidebarChat(importProvider, chat)
+                        setImportOpen(false)
+                        await refreshGroups(group.id)
+                      }}
+                    >
+                      <div>{chat.title}</div>
+                      {chat.project && <div className="muted">{chat.project}</div>}
+                    </button>
+                  ))}
+                  {filteredChats.length === 0 && <div className="muted">No chats found</div>}
+                </div>
+              </>
+            )}
+            {!importProvider && (
+              <button
+                className="settings-item"
+                onClick={async () => {
+                  const result = await window.relay.importArchive()
+                  setImportOpen(false)
+                  await refreshGroups()
+                  setError(result.imported ? '' : `Imported ${result.imported}, skipped ${result.skipped}`)
+                }}
+              >
+                Import archive ZIP
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {yourAisOpen && (
+        <div className="modal-back" onClick={() => setYourAisOpen(false)}>
+          <div className="modal" onClick={(event) => event.stopPropagation()}>
+            <div className="modal-head">
+              <h2>Your AIs</h2>
+              <button className="icon-ghost" onClick={() => setYourAisOpen(false)}>
+                <IconClose />
+              </button>
+            </div>
+            {YOUR_AI_ROWS.map((row) => {
+              const status = statuses.find((item) => item.id === row.provider)?.status ?? 'unknown'
+              return (
+                <button
+                  key={row.key}
+                  className="modal-row"
+                  onClick={async () => {
+                    setYourAisOpen(false)
+                    await window.relay.showProvider(row.provider)
+                  }}
+                >
+                  <ProviderLogo id={row.provider} grokBot={row.grokBot} size={36} />
+                  <div>
+                    <strong>{row.label}</strong>
+                    <div className="hint">{status === 'signed_in' ? 'Signed in · Inspect view' : statusCopy(status, row.provider)}</div>
+                  </div>
+                  <span className="chev">
+                    <IconChevron dir="right" />
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
       {settingsOpen && settings && (
         <SettingsModal
           settings={settings}
+          pane={settingsPane}
+          primary={primary}
+          members={members}
           statuses={statuses}
+          onPane={setSettingsPane}
           onClose={() => setSettingsOpen(false)}
-          onSave={async (patch) => {
-            setSettings(await window.relay.updateSettings(patch))
+          onSave={saveSettings}
+          onPrimary={async (provider) => {
+            setPrimary(provider)
+            if (activeId) await window.relay.setPrimary(activeId, provider)
+          }}
+          onMember={async (provider, enabled) => {
+            if (!activeId) return
+            setMembers((current) => ({ ...current, [provider]: enabled }))
+            await window.relay.setMemberEnabled(activeId, provider, enabled)
+          }}
+          onImportArchive={async () => {
+            const result = await window.relay.importArchive()
+            await refreshGroups()
+            setError(result.imported ? '' : `Imported ${result.imported}, skipped ${result.skipped}`)
           }}
         />
       )}
     </div>
   )
+}
+
+function statusLabel(status: AuthStatus): string {
+  if (status === 'signed_in') return 'Signed in'
+  if (status === 'verification_needed') return 'Verification needed'
+  return 'Sign in'
 }
 
 function MemoryEditor({ onSave }: { onSave: (content: string) => Promise<void> }) {
@@ -461,110 +793,272 @@ function MemoryEditor({ onSave }: { onSave: (content: string) => Promise<void> }
 
 function SettingsModal({
   settings,
+  pane,
+  primary,
+  members,
   statuses,
+  onPane,
   onClose,
-  onSave
+  onSave,
+  onPrimary,
+  onMember,
+  onImportArchive
 }: {
   settings: AppSettings
+  pane: SettingsPane
+  primary: ProviderId
+  members: Record<ProviderId, boolean>
   statuses: ProviderStatus[]
+  onPane: (pane: SettingsPane) => void
   onClose: () => void
   onSave: (patch: Partial<AppSettings>) => Promise<void>
+  onPrimary: (provider: ProviderId) => Promise<void>
+  onMember: (provider: ProviderId, enabled: boolean) => Promise<void>
+  onImportArchive: () => Promise<void>
 }) {
   const [selectorsUrl, setSelectorsUrl] = useState(settings.selectorsUrl)
   const [maxAutoHops, setMaxAutoHops] = useState(settings.maxAutoHops)
   return (
     <div className="modal-back" onClick={onClose}>
       <div className="modal" onClick={(event) => event.stopPropagation()}>
-        <h2>Settings</h2>
-        <label className="field">
-          Remote selectors.json URL
-          <input value={selectorsUrl} onChange={(event) => setSelectorsUrl(event.target.value)} />
-        </label>
-        <label className="field">
-          Max auto hops
-          <input
-            type="number"
-            min={0}
-            max={8}
-            value={maxAutoHops}
-            onChange={(event) => setMaxAutoHops(Number(event.target.value))}
-          />
-        </label>
-        <div className="reset-list">
-          {PROVIDERS.map((id) => (
-            <button key={id} className="ghost" onClick={() => void window.relay.resetProviderSession(id)}>
-              Reset {PROVIDER_META[id].label} session
-              <span className="muted"> · {STATUS_LABEL[statuses.find((item) => item.id === id)?.status ?? 'unknown']}</span>
+        <div className="modal-head">
+          <h2>{pane === 'root' ? 'Settings' : paneTitle(pane)}</h2>
+          <button className="icon-ghost" onClick={onClose}>
+            <IconClose />
+          </button>
+        </div>
+        {pane === 'root' && (
+          <>
+            <button className="settings-item" onClick={() => void onSave({ lightTheme: !settings.lightTheme })}>
+              <IconSun />
+              Use light theme
+              <span className={`toggle ${settings.lightTheme ? 'on' : ''}`}>
+                <i />
+              </span>
             </button>
-          ))}
-        </div>
-        <div className="row">
-          <button className="ghost" onClick={onClose}>
-            Close
-          </button>
-          <button
-            className="primary"
-            onClick={async () => {
-              await onSave({ selectorsUrl, maxAutoHops })
-              onClose()
-            }}
-          >
-            Save
-          </button>
-        </div>
+            <button className="settings-item" onClick={() => onPane('models')}>
+              <IconSliders />
+              Model settings
+            </button>
+            <button className="settings-item" onClick={() => onPane('routing')}>
+              <IconRoute />
+              Routing rules
+            </button>
+            <button className="settings-item" onClick={() => onPane('desktop')}>
+              <IconDesktop />
+              Desktop runs
+            </button>
+            <div className="settings-split" />
+            <button className="settings-item" onClick={() => onPane('backups')}>
+              <IconChevron dir="right" />
+              Backups
+            </button>
+            <button className="settings-item" onClick={() => onPane('help')}>
+              <IconChevron dir="right" />
+              Help & checks
+            </button>
+          </>
+        )}
+        {pane === 'models' && (
+          <>
+            <label className="field">
+              Primary AI
+              <select value={primary} onChange={(event) => void onPrimary(event.target.value as ProviderId)}>
+                {PROVIDERS.map((id) => (
+                  <option key={id} value={id}>
+                    {displayName(id, id === 'grok')}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {PROVIDERS.map((id) => (
+              <button key={id} className="settings-item" onClick={() => void onMember(id, !members[id])}>
+                <ProviderLogo id={id} grokBot={id === 'grok'} size={22} />
+                {displayName(id, id === 'grok')} replies
+                <span className={`toggle ${members[id] ? 'on' : ''}`}>
+                  <i />
+                </span>
+              </button>
+            ))}
+            <button className="ghost" onClick={() => onPane('root')}>
+              Back
+            </button>
+          </>
+        )}
+        {pane === 'routing' && (
+          <>
+            <label className="field">
+              Max auto hops
+              <input
+                type="number"
+                min={0}
+                max={8}
+                value={maxAutoHops}
+                onChange={(event) => setMaxAutoHops(Number(event.target.value))}
+              />
+            </label>
+            <button
+              className="primary"
+              onClick={async () => {
+                await onSave({ maxAutoHops })
+                onPane('root')
+              }}
+            >
+              Save
+            </button>
+          </>
+        )}
+        {pane === 'desktop' && (
+          <>
+            <p className="muted">Relay keeps ChatGPT, Claude, and Grok in persistent desktop views on this computer.</p>
+            <button className="ghost" onClick={() => onPane('root')}>
+              Back
+            </button>
+          </>
+        )}
+        {pane === 'backups' && (
+          <>
+            <p className="muted">Chats stay in the local SQLite database. Import an official ChatGPT or Claude export ZIP to restore history.</p>
+            <button className="primary" onClick={() => void onImportArchive()}>
+              Import archive ZIP
+            </button>
+            <div style={{ height: 8 }} />
+            <button className="ghost" onClick={() => onPane('root')}>
+              Back
+            </button>
+          </>
+        )}
+        {pane === 'help' && (
+          <>
+            <label className="field">
+              Remote selectors.json URL
+              <input value={selectorsUrl} onChange={(event) => setSelectorsUrl(event.target.value)} />
+            </label>
+            <button
+              className="primary"
+              onClick={async () => {
+                await onSave({ selectorsUrl })
+              }}
+            >
+              Save selectors URL
+            </button>
+            <div className="settings-split" />
+            {PROVIDERS.map((id) => (
+              <button key={id} className="settings-item" onClick={() => void window.relay.resetProviderSession(id)}>
+                Reset {PROVIDER_META[id].label} session
+                <span className="muted"> · {statusLabel(statuses.find((item) => item.id === id)?.status ?? 'unknown')}</span>
+              </button>
+            ))}
+            <button className="ghost" onClick={() => onPane('root')}>
+              Back
+            </button>
+          </>
+        )}
       </div>
     </div>
   )
 }
 
-function Onboarding({
-  onDone,
-  onConnect
-}: {
-  onDone: () => Promise<void>
-  onConnect: (provider: ProviderId) => Promise<void>
-}) {
+function paneTitle(pane: SettingsPane): string {
+  if (pane === 'models') return 'Model settings'
+  if (pane === 'routing') return 'Routing rules'
+  if (pane === 'desktop') return 'Desktop runs'
+  if (pane === 'backups') return 'Backups'
+  return 'Help & checks'
+}
+
+function Onboarding({ onDone }: { onDone: () => Promise<void> }) {
   const [step, setStep] = useState(0)
   const pages = [
-    { title: 'One group chat for every AI', body: 'ChatGPT, Claude, and Grok share the same thread, so nobody loses the plot.' },
-    { title: 'Your accounts, no extra API bill', body: 'Sign in once. Relay uses the sessions already on this computer.' },
-    { title: 'Bring old chats with you', body: 'Open a provider, pick a Chat or Code thread, and keep going in Relay.' }
+    {
+      title: (
+        <>
+          One group chat
+          <br />
+          for your AIs.
+        </>
+      ),
+      body: 'Read replies together or compare them side by side.',
+      cta: 'Get started'
+    },
+    {
+      title: (
+        <>
+          Your accounts,
+          <br />
+          no extra API bill.
+        </>
+      ),
+      body: 'Sign in once. Relay uses the sessions already on this computer.',
+      cta: 'Continue'
+    },
+    {
+      title: (
+        <>
+          Bring old chats
+          <br />
+          with you.
+        </>
+      ),
+      body: 'Import a ChatGPT, Claude, or Grok thread and keep going in Relay.',
+      cta: 'Continue'
+    },
+    {
+      title: (
+        <>
+          Hand work across
+          <br />
+          the group.
+        </>
+      ),
+      body: 'Mention an AI or hand off a reply so the next model can continue.',
+      cta: 'Start chatting'
+    }
   ]
-  if (step < pages.length) {
-    const page = pages[step]
-    return (
-      <div className="onboard">
-        <div className="onboard-card">
-          <RelayLogo size={42} />
-          <h1>{page.title}</h1>
-          <p>{page.body}</p>
-          <div className="dots">
-            {pages.map((_, index) => (
-              <i key={index} className={index === step ? 'on' : ''} />
-            ))}
-          </div>
-          <button className="primary" onClick={() => setStep(step + 1)}>
-            Continue
-          </button>
-        </div>
-      </div>
-    )
-  }
+  const page = pages[step]
   return (
     <div className="onboard">
       <div className="onboard-card">
-        <RelayLogo size={42} />
-        <h1>Connect your AIs</h1>
-        <p>Sign in with ChatGPT, Claude, or Grok. Then import a chat or start a new group.</p>
-        <div className="connect-row">
-          {PROVIDERS.map((id) => (
-            <button key={id} className="ghost" onClick={() => void onConnect(id)}>
-              <ProviderLogo id={id} /> {PROVIDER_META[id].label}
-            </button>
+        <div className="onboard-top">
+          <div className="onboard-brand">
+            <RelayLogo size={22} />
+            Relay
+          </div>
+          <button className="skip" onClick={() => void onDone()}>
+            Skip
+          </button>
+        </div>
+        <div className="progress">
+          {pages.map((_, index) => (
+            <i key={index} className={index <= step ? 'on' : ''} />
           ))}
         </div>
-        <button className="primary" onClick={() => void onDone()}>
-          Start chatting
+        <div className="orbit">
+          <div className="ring outer" />
+          <div className="ring" />
+          <div className="center">
+            <RelayMark size={78} />
+          </div>
+          <div className="sat bot">
+            <ProviderLogo id="grok" grokBot size={44} />
+          </div>
+          <div className="sat gpt">
+            <ProviderLogo id="chatgpt" size={44} />
+          </div>
+          <div className="sat claude">
+            <ProviderLogo id="claude" size={44} />
+          </div>
+        </div>
+        <h1>{page.title}</h1>
+        <p>{page.body}</p>
+        <button
+          className="onboard-cta"
+          onClick={() => {
+            if (step < pages.length - 1) setStep(step + 1)
+            else void onDone()
+          }}
+        >
+          {page.cta}
         </button>
       </div>
     </div>

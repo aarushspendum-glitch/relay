@@ -80,13 +80,14 @@ function hideProvider(): void {
 
 function createWindow(): void {
   win = new BaseWindow({
-    width: 1320,
-    height: 860,
+    width: 1440,
+    height: 920,
     minWidth: 980,
     minHeight: 680,
     title: 'Relay',
-    backgroundColor: '#212121',
-    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default'
+    backgroundColor: '#0c0d12',
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    autoHideMenuBar: true
   })
 
   relayView = new WebContentsView({

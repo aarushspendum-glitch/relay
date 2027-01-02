@@ -85,6 +85,7 @@ export interface AppSettings {
   selectorsUrl: string
   maxAutoHops: number
   onboardingComplete: boolean
+  lightTheme: boolean
 }
 
 export interface StreamChunkEvent {

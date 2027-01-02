@@ -8,7 +8,7 @@ Each provider runs in its own persistent `WebContentsView` (`persist:chatgpt`, `
 
 - One-click provider sign-in with isolated persistent sessions
 - Google sign-in compatibility: Firefox user-agent and stripped Chromium client hints on `accounts.google.com` (and related OAuth endpoints) for ChatGPT, Claude, and Grok
-- Status pills: Signed in / Sign in / Verification needed
+- Your AIs connection modal with live Signed in / Sign in / Verification needed status
 - Live sidebar import, with Chat vs Code/Codex lists for ChatGPT and Claude
 - Official ChatGPT and Claude export ZIP import with deduplication
 - Group chat routing: primary AI by default, `@chatgpt` `@claude` `@grok` in mention order
@@ -59,10 +59,10 @@ To update selectors without rebuilding:
 
 1. Host an updated JSON file with the same shape.
 2. Open **Settings** in Relay.
-3. Paste the URL into **Remote selectors.json URL** and save.
+3. Open **Settings → Help & checks**, paste the URL into **Remote selectors.json URL**, and save.
 
 Relay merges the remote file over the bundled fallbacks. If the download fails, the bundled selectors stay in place.
 
 ## Sign-in notes
 
-Click a provider pill to bring that live view forward for login, 2FA, or CAPTCHA, then **Back to Relay**. **Continue with Google** uses a Firefox user-agent on Google account pages so ChatGPT, Claude, and Grok can finish OAuth inside Relay. Sessions persist across restarts. Use **Settings → Reset session** to sign a provider out of Relay only.
+Open **Your AIs** and choose a provider to bring that live view forward for login, 2FA, or CAPTCHA, then **Back to Relay**. **Continue with Google** uses a Firefox user-agent on Google account pages so ChatGPT, Claude, and Grok can finish OAuth inside Relay. Sessions persist across restarts. Use **Settings → Help & checks → Reset session** to sign a provider out of Relay only.

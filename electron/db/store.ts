@@ -16,7 +16,8 @@ import { SCHEMA_SQL } from './schema'
 const DEFAULT_SETTINGS: AppSettings = {
   selectorsUrl: '',
   maxAutoHops: 2,
-  onboardingComplete: false
+  onboardingComplete: false,
+  lightTheme: false
 }
 
 export class RelayStore {
@@ -285,7 +286,8 @@ export class RelayStore {
     return {
       selectorsUrl: map.selectorsUrl ?? DEFAULT_SETTINGS.selectorsUrl,
       maxAutoHops: map.maxAutoHops ? Number(map.maxAutoHops) : DEFAULT_SETTINGS.maxAutoHops,
-      onboardingComplete: map.onboardingComplete === '1'
+      onboardingComplete: map.onboardingComplete === '1',
+      lightTheme: map.lightTheme === '1'
     }
   }
 
@@ -298,6 +300,7 @@ export class RelayStore {
     upsert.run('selectorsUrl', next.selectorsUrl)
     upsert.run('maxAutoHops', String(next.maxAutoHops))
     upsert.run('onboardingComplete', next.onboardingComplete ? '1' : '0')
+    upsert.run('lightTheme', next.lightTheme ? '1' : '0')
     return next
   }
 
