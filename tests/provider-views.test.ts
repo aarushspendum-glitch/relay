@@ -80,7 +80,7 @@ describe('sign-in auto return', () => {
 
 describe('window chrome', () => {
   it('uses the matching background for light and dark display modes', () => {
-    expect(windowBackground(false)).toBe('#0c0d12')
-    expect(windowBackground(true)).toBe('#f3f1f8')
+    expect(windowBackground(false)).toBe('#1C1C1A')
+    expect(windowBackground(true)).toBe('#FAF9F6')
   })
 })

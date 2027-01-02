@@ -15,7 +15,6 @@ import { PROVIDER_META } from '../shared/providers'
 import { Markdown } from './components/Markdown'
 import { ProviderLogo, RelayLogo, RelayMark } from './components/Logos'
 import {
-  IconChat,
   IconChevron,
   IconClose,
   IconCopy,
@@ -31,6 +30,7 @@ import {
   IconReplay,
   IconRoute,
   IconSearch,
+  IconSend,
   IconSettings,
   IconSidebar,
   IconSliders,
@@ -53,6 +53,37 @@ const MENTION_OPTIONS = [
   { token: '@grok', label: 'Grok Bot', id: 'grok' as const, grokBot: true },
   { token: '@grok', label: 'Grok', id: 'grok' as const, grokBot: false }
 ]
+
+const SIDEBAR_MIN = 208
+const SIDEBAR_MAX = 300
+const SIDEBAR_DEFAULT = 240
+
+function readSidebarWidth(): number {
+  try {
+    const stored = Number(localStorage.getItem('relay.sidebarWidth'))
+    if (Number.isFinite(stored)) return Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, stored))
+  } catch {
+    // ignore unavailable storage
+  }
+  return SIDEBAR_DEFAULT
+}
+
+function UserText({ text }: { text: string }) {
+  const parts = text.split(/(@(?:chatgpt|claude|grok)\b)/gi)
+  return (
+    <>
+      {parts.map((part, index) =>
+        /^@(chatgpt|claude|grok)$/i.test(part) ? (
+          <span key={index} className="mention">
+            {part}
+          </span>
+        ) : (
+          <span key={index}>{part}</span>
+        )
+      )}
+    </>
+  )
+}
 
 type SettingsPane = 'root' | 'models' | 'routing' | 'desktop' | 'backups' | 'help'
 
@@ -87,11 +118,15 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const [mention, setMention] = useState<string | null>(null)
   const [collapsed, setCollapsed] = useState(false)
+  const [sidebarWidth, setSidebarWidth] = useState(readSidebarWidth)
+  const [resizing, setResizing] = useState(false)
   const [primaryMenu, setPrimaryMenu] = useState(false)
   const [handoffFor, setHandoffFor] = useState<string | null>(null)
   const [moreFor, setMoreFor] = useState<string | null>(null)
   const threadRef = useRef<HTMLDivElement>(null)
   const signInViewportRef = useRef<HTMLDivElement>(null)
+  const sidebarWidthRef = useRef(sidebarWidth)
+  sidebarWidthRef.current = sidebarWidth
 
   const active = groups.find((group) => group.id === activeId) ?? null
   const mac =
@@ -162,6 +197,7 @@ export default function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('light', light)
     document.body.classList.toggle('light', light)
+    document.documentElement.style.colorScheme = light ? 'light' : 'dark'
   }, [light])
 
   useEffect(() => {
@@ -276,6 +312,28 @@ export default function App() {
     setSettings(await window.relay.updateSettings(patch))
   }
 
+  function startSidebarResize(event: React.PointerEvent<HTMLDivElement>) {
+    event.preventDefault()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    setResizing(true)
+    const onMove = (moveEvent: PointerEvent) => {
+      const next = Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, moveEvent.clientX))
+      setSidebarWidth(next)
+    }
+    const onUp = () => {
+      setResizing(false)
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      try {
+        localStorage.setItem('relay.sidebarWidth', String(sidebarWidthRef.current))
+      } catch {
+        // ignore unavailable storage
+      }
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+  }
+
   if (!settings) return <div className="app" />
 
   const title = landing ? 'General' : active?.name ?? 'General'
@@ -292,7 +350,7 @@ export default function App() {
                 setMention(null)
               }}
             >
-              <ProviderLogo id={option.id} grokBot={option.grokBot} size={22} /> {option.label}
+              <ProviderLogo id={option.id} grokBot={option.grokBot} size={18} /> {option.label}
             </button>
           ))}
         </div>
@@ -309,7 +367,7 @@ export default function App() {
                 if (activeId) await window.relay.setPrimary(activeId, id)
               }}
             >
-              <ProviderLogo id={id} grokBot={id === 'grok'} size={22} />
+              <ProviderLogo id={id} grokBot={id === 'grok'} size={18} />
               {displayName(id, id === 'grok')}
             </button>
           ))}
@@ -345,12 +403,17 @@ export default function App() {
             <IconPaperclip />
           </button>
           <button className="primary-pill" onClick={() => setPrimaryMenu((value) => !value)}>
-            <ProviderLogo id={primary} grokBot={primary === 'grok'} size={22} />
+            <ProviderLogo id={primary} grokBot={primary === 'grok'} size={18} />
             {primaryLabel}
             <IconChevron />
           </button>
-          <button className={`send ${draft.trim() ? 'ready' : ''}`} onClick={() => void send()} disabled={busy || !draft.trim()}>
-            Send
+          <button
+            className={`send ${draft.trim() ? 'ready' : ''}`}
+            onClick={() => void send()}
+            disabled={busy || !draft.trim()}
+            aria-label="Send"
+          >
+            <IconSend />
           </button>
         </div>
       </div>
@@ -358,7 +421,10 @@ export default function App() {
   )
 
   return (
-    <div className={`app ${mac ? 'mac' : ''} ${light ? 'light' : ''} ${collapsed ? 'collapsed' : ''}`}>
+    <div
+      className={`app ${mac ? 'mac' : ''} ${light ? 'light' : ''} ${collapsed ? 'collapsed' : ''} ${resizing ? 'resizing' : ''}`}
+      style={{ ['--sidebar-width' as string]: `${collapsed ? 0 : sidebarWidth}px` }}
+    >
       {!settings.onboardingComplete && (
         <Onboarding
           onDone={async () => {
@@ -368,73 +434,73 @@ export default function App() {
       )}
 
       <aside className="sidebar">
-        <div className="side-brand">
-          <RelayLogo />
-          <strong>Relay</strong>
+        <div className="sidebar-title">
+          <span className="sidebar-title-brand">
+            <RelayLogo size={18} />
+            <span className="sidebar-title-label">Relay</span>
+          </span>
+          <button className="icon-ghost" onClick={() => setCollapsed(true)} aria-label="Hide sidebar">
+            <IconSidebar />
+          </button>
         </div>
-        <button className="new-chat" onClick={() => void createChat()}>
-          <IconPlus />
-          New chat
-          <span className="kbd">{mac ? '⇧⌘O' : 'Ctrl+Shift+O'}</span>
-        </button>
-        <button className="side-action" onClick={() => setSearchOpen(true)}>
-          <IconSearch />
-          Search chats
-          <span className="kbd">{mac ? '⌘K' : 'Ctrl+K'}</span>
-        </button>
-        <button
-          className="side-action"
-          onClick={() => {
-            setImportOpen(true)
-            setImportProvider(null)
-          }}
-        >
-          <IconImport />
-          Import chat
-        </button>
-
-        <button className={`notes-link ${notesOpen ? 'on' : ''}`} onClick={() => setNotesOpen((value) => !value)}>
-          <IconNotes />
-          Project notes
-        </button>
-
-        <div className="side-label">Chats</div>
-        <div className="chat-list">
-          {groups.map((group) => (
-            <button
-              key={group.id}
-              className={`chat-item ${group.id === activeId ? 'active' : ''}`}
-              onClick={() => void loadGroup(group.id)}
-            >
-              <IconChat />
-              {group.name}
-            </button>
-          ))}
+        <div className="side-actions">
+          <button className="side-row" onClick={() => void createChat()}>
+            <IconPlus />
+            New chat
+            <span className="kbd" aria-hidden="true">
+              {mac ? '⇧⌘O' : 'Ctrl+Shift+O'}
+            </span>
+            <span className="sr-only">{mac ? 'Shift Command O' : 'Control Shift O'}</span>
+          </button>
+          <button className="side-row" onClick={() => setSearchOpen(true)}>
+            <IconSearch />
+            Search chats
+            <span className="kbd" aria-hidden="true">
+              {mac ? '⌘K' : 'Ctrl+K'}
+            </span>
+            <span className="sr-only">{mac ? 'Command K' : 'Control K'}</span>
+          </button>
+          <button
+            className="side-row"
+            onClick={() => {
+              setImportOpen(true)
+              setImportProvider(null)
+            }}
+          >
+            <IconImport />
+            Import chat
+          </button>
+          <button className={`side-row ${notesOpen ? 'active' : ''}`} onClick={() => setNotesOpen((value) => !value)}>
+            <IconNotes />
+            Project notes
+          </button>
         </div>
+
+        {groups.length > 0 && (
+          <>
+            <div className="side-label">Chats</div>
+            <div className="chat-list">
+              {groups.map((group) => (
+                <button
+                  key={group.id}
+                  className={`chat-item ${group.id === activeId ? 'active' : ''}`}
+                  title={group.name}
+                  onClick={() => void loadGroup(group.id)}
+                >
+                  <span className="chat-item-title">{group.name}</span>
+                  <span className="chat-item-meta">
+                    <ProviderLogo id={group.primaryProvider} grokBot={group.primaryProvider === 'grok'} size={16} />
+                  </span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
 
         <div className="side-foot">
-          <div className="theme-pill" role="group" aria-label="Display mode">
-            <button
-              type="button"
-              className={!light ? 'on' : ''}
-              aria-pressed={!light}
-              onClick={() => void saveSettings({ lightTheme: false })}
-            >
-              <IconMoon />
-              Dark
-            </button>
-            <button
-              type="button"
-              className={light ? 'on' : ''}
-              aria-pressed={light}
-              onClick={() => void saveSettings({ lightTheme: true })}
-            >
-              <IconSun />
-              Light
-            </button>
-          </div>
           <button
             type="button"
+            className="side-row"
             onClick={() => {
               setSettingsPane('root')
               setSettingsOpen(true)
@@ -443,24 +509,29 @@ export default function App() {
             <IconSettings />
             Settings
           </button>
-        </div>
-      </aside>
-
-      <div className="workspace">
-        <header className="topbar">
-          <button className="icon-ghost" onClick={() => setCollapsed((value) => !value)} aria-label="Toggle sidebar">
-            <IconSidebar />
-          </button>
-          <div className="chat-title">{title}</div>
-          {!landing && active?.name === 'Focus timer' && <span className="example-tag">Example</span>}
-          <div className="spacer" />
           <button
-            className="icon-ghost"
-            aria-label={light ? 'Switch to dark mode' : 'Switch to light mode'}
+            type="button"
+            className="theme-toggle"
+            aria-label={light ? 'Switch to dark theme' : 'Switch to light theme'}
             onClick={() => void saveSettings({ lightTheme: !light })}
           >
             {light ? <IconMoon /> : <IconSun />}
           </button>
+        </div>
+      </aside>
+
+      {!collapsed && <div className="sidebar-resizer" onPointerDown={startSidebarResize} />}
+
+      <div className="workspace">
+        <header className="topbar">
+          {collapsed && (
+            <button className="icon-ghost" onClick={() => setCollapsed(false)} aria-label="Show sidebar">
+              <IconSidebar />
+            </button>
+          )}
+          <div className="chat-title">{title}</div>
+          {!landing && active?.name === 'Focus timer' && <span className="example-tag">Example</span>}
+          <div className="spacer" />
           <button className="your-ais" onClick={() => setYourAisOpen(true)}>
             <IconLink />
             Your AIs
@@ -521,10 +592,10 @@ export default function App() {
             )}
             {landing ? (
               <div className="landing">
-                <div className="tile-row">
-                  <ProviderLogo id="grok" grokBot size={52} />
-                  <ProviderLogo id="chatgpt" size={56} />
-                  <ProviderLogo id="claude" size={52} />
+                <div className="logo-row">
+                  <ProviderLogo id="chatgpt" size={24} />
+                  <ProviderLogo id="claude" size={24} />
+                  <ProviderLogo id="grok" size={24} />
                 </div>
                 <h1>Start a group chat</h1>
                 <p>Import is ready. Enable replies to chat here.</p>
@@ -539,14 +610,16 @@ export default function App() {
                     return (
                       <article key={message.id} className="turn user">
                         <div className="you-label">You</div>
-                        <div className="bubble user">{message.content}</div>
+                        <div className="bubble user">
+                          <UserText text={message.content} />
+                        </div>
                       </article>
                     )
                   }
                   return (
                     <article key={message.id} className="turn assistant">
                       <div className="assistant-head">
-                        <ProviderLogo id={provider} grokBot={grokBot} size={32} />
+                        <ProviderLogo id={provider} grokBot={grokBot} size={18} />
                         <strong>{displayName(provider, grokBot)}</strong>
                         <span className="role-tag">{PROVIDER_ROLE[provider]}</span>
                       </div>
@@ -581,7 +654,7 @@ export default function App() {
                                     void send(`@${id} Continue from this reply:\n\n${message.content}`)
                                   }}
                                 >
-                                  <ProviderLogo id={id} grokBot={id === 'grok'} size={22} />
+                                  <ProviderLogo id={id} grokBot={id === 'grok'} size={18} />
                                   {displayName(id, id === 'grok')}
                                 </button>
                               ))}
@@ -589,6 +662,7 @@ export default function App() {
                           )}
                           {moreFor === message.id && (
                             <div className="provider-menu" style={{ position: 'relative', bottom: 'auto', left: 8 }}>
+                              <button onClick={() => void window.relay.inspectProvider(provider)}>Inspect view</button>
                               <button
                                 onClick={() => {
                                   void navigator.clipboard.writeText(message.content)
@@ -655,7 +729,7 @@ export default function App() {
       </div>
 
       {moreFor === 'chat' && activeId && (
-        <div className="provider-menu" style={{ position: 'fixed', top: 58, right: 16, left: 'auto', bottom: 'auto' }}>
+        <div className="provider-menu" style={{ position: 'fixed', top: 52, right: 16, left: 'auto', bottom: 'auto' }}>
           <button
             onClick={async () => {
               const name = window.prompt('Rename chat', active?.name ?? '')
@@ -732,7 +806,7 @@ export default function App() {
                   className="modal-row"
                   onClick={() => void openImport(source.provider, Boolean(source.grokBot))}
                 >
-                  <ProviderLogo id={source.provider} grokBot={source.grokBot} size={36} />
+                  <ProviderLogo id={source.provider} grokBot={source.grokBot} size={22} />
                   <div>
                     <strong>{source.label}</strong>
                     <div className="hint">{source.hint}</div>
@@ -811,7 +885,7 @@ export default function App() {
               const action = yourAiAction(status)
               return (
                 <div key={row.key} className="modal-row ai-row">
-                  <ProviderLogo id={row.provider} grokBot={row.grokBot} size={36} />
+                  <ProviderLogo id={row.provider} grokBot={row.grokBot} size={22} />
                   <div>
                     <strong>{row.label}</strong>
                     <div className="hint">{action === 'connected' ? 'Connected' : statusCopy(status, row.provider)}</div>
@@ -1032,7 +1106,7 @@ function SettingsModal({
             </label>
             {PROVIDERS.map((id) => (
               <button key={id} className="settings-item" onClick={() => void onMember(id, !members[id])}>
-                <ProviderLogo id={id} grokBot={id === 'grok'} size={22} />
+                <ProviderLogo id={id} grokBot={id === 'grok'} size={18} />
                 {displayName(id, id === 'grok')} replies
                 <span className={`toggle ${members[id] ? 'on' : ''}`}>
                   <i />
@@ -1106,19 +1180,6 @@ function SettingsModal({
               <button key={id} className="settings-item" onClick={() => void window.relay.resetProviderSession(id)}>
                 Reset {PROVIDER_META[id].label} session
                 <span className="muted"> · {statusLabel(statuses.find((item) => item.id === id)?.status ?? 'unknown')}</span>
-              </button>
-            ))}
-            <div className="settings-split" />
-            {PROVIDERS.map((id) => (
-              <button
-                key={`inspect-${id}`}
-                className="settings-item"
-                onClick={() => {
-                  onClose()
-                  void window.relay.inspectProvider(id)
-                }}
-              >
-                Inspect {PROVIDER_META[id].label} provider page
               </button>
             ))}
             <button className="ghost" onClick={() => onPane('root')}>
@@ -1206,19 +1267,17 @@ function Onboarding({ onDone }: { onDone: () => Promise<void> }) {
           ))}
         </div>
         <div className="orbit">
-          <div className="ring outer" />
-          <div className="ring" />
           <div className="center">
-            <RelayMark size={78} />
+            <RelayMark size={56} />
           </div>
           <div className="sat bot">
-            <ProviderLogo id="grok" grokBot size={44} />
+            <ProviderLogo id="grok" grokBot size={24} />
           </div>
           <div className="sat gpt">
-            <ProviderLogo id="chatgpt" size={44} />
+            <ProviderLogo id="chatgpt" size={24} />
           </div>
           <div className="sat claude">
-            <ProviderLogo id="claude" size={44} />
+            <ProviderLogo id="claude" size={24} />
           </div>
         </div>
         <h1>{page.title}</h1>
