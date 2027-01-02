@@ -981,11 +981,11 @@ button { cursor: pointer; }
 }
 
 .provider-logo, .relay-logo { display: block; flex: 0 0 auto; }
-.relay-logo-sage { fill: #91B9A7; }
-.relay-logo-terra { fill: #D97859; }
-.relay-logo-center { fill: #FFFFFF; }
-html.light .relay-logo-center,
-.app.light .relay-logo-center { fill: #1B4B3F; }
+.relay-logo { object-fit: contain; }
+html.light .relay-logo,
+.app.light .relay-logo {
+  filter: drop-shadow(0 0 0.6px rgba(27, 75, 63, 0.45));
+}
 
 .search-modal input { width: 100%; margin-bottom: 10px; }
 .handoff-pop {

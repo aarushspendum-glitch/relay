@@ -1,16 +1,18 @@
 import type { ProviderId } from '../../shared/types'
+import relayMark from '../relay-mark.png'
 import { CLAUDE_MARK_PATH, GROK_MARK_PATH, OPENAI_MARK_PATH } from './providerMarks'
 
 export function RelayLogo({ size = 18 }: { size?: number }) {
   return (
-    <svg className="relay-logo" width={size} height={size} viewBox="0 0 32 32" aria-hidden>
-      <rect x="1.4" y="7.6" width="13.4" height="10.8" rx="3.3" className="relay-logo-sage" />
-      <path d="M4.1 18.1 V23.6 L8.7 18.1 Z" className="relay-logo-sage" />
-      <rect x="17.2" y="7.6" width="13.4" height="10.8" rx="3.3" className="relay-logo-terra" />
-      <path d="M27.9 18.1 V23.6 L23.3 18.1 Z" className="relay-logo-terra" />
-      <rect x="8.5" y="10.8" width="15" height="11.4" rx="3.4" className="relay-logo-center" />
-      <path d="M13.5 21.9 L16 26.6 L18.5 21.9 Z" className="relay-logo-center" />
-    </svg>
+    <img
+      className="relay-logo"
+      src={relayMark}
+      width={size}
+      height={size}
+      alt=""
+      aria-hidden
+      draggable={false}
+    />
   )
 }
 
