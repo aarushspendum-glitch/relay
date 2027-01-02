@@ -13,8 +13,7 @@ import {
 import { getSelectors } from '../adapters/selectors'
 import { attachGoogleAuthUserAgent, installGoogleOAuthCompat } from './google-auth'
 import { chromeUserAgent } from './ua'
-
-export const TOP_BAR = 56
+import { hiddenProviderBounds, type Rect } from './view-state'
 
 export class ProviderSession {
   readonly id: ProviderId
@@ -43,6 +42,7 @@ export class ProviderSession {
         backgroundThrottling: false
       }
     })
+    this.view.setVisible(false)
     attachGoogleAuthUserAgent(this.view.webContents, ua)
     this.attachPopupHandler(ua)
     this.view.webContents.on('did-finish-load', () => {
@@ -50,6 +50,7 @@ export class ProviderSession {
       this.onStatus()
     })
     this.view.webContents.on('did-navigate', () => this.onStatus())
+    this.view.webContents.on('did-navigate-in-page', () => this.onStatus())
     this.view.webContents.ipc.on(
       'provider:external',
       (_event, payload: { text: string; role: string; url: string }) => {
@@ -61,27 +62,22 @@ export class ProviderSession {
 
   attachBehind(win: BaseWindow): void {
     win.contentView.addChildView(this.view)
-    this.layoutFull(win)
+    this.hideKeepAlive(win)
   }
 
-  layoutFull(win: BaseWindow): void {
+  hideKeepAlive(win: BaseWindow): void {
     const [width, height] = win.getContentSize()
-    this.view.setBounds({
-      x: 0,
-      y: 0,
-      width: Math.max(width, 800),
-      height: Math.max(height, 600)
-    })
+    this.view.setBounds(hiddenProviderBounds(width, height))
+    this.view.setVisible(false)
   }
 
-  layoutInspect(win: BaseWindow): void {
-    const [width, height] = win.getContentSize()
-    this.view.setBounds({
-      x: 0,
-      y: TOP_BAR,
-      width: Math.max(width, 800),
-      height: Math.max(height - TOP_BAR, 540)
-    })
+  showInFrame(bounds: Rect): void {
+    this.view.setBounds(bounds)
+    this.view.setVisible(true)
+  }
+
+  isViewVisible(): boolean {
+    return this.view.getVisible()
   }
 
   currentUrl(): string {

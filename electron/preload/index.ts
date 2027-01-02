@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { ProviderId, RelayApi, SidebarChat } from '../../shared/types'
+import type { ProviderId, RelayApi, SidebarChat, SignInViewport } from '../../shared/types'
 
 function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
   const listener = (_event: unknown, payload: T) => cb(payload)
@@ -22,7 +22,9 @@ const api: RelayApi = {
   deleteMemory: (id) => ipcRenderer.invoke('memory:delete', id),
   getProviderStatuses: () => ipcRenderer.invoke('providers:status'),
   showProvider: (provider: ProviderId) => ipcRenderer.invoke('providers:show', provider),
+  inspectProvider: (provider: ProviderId) => ipcRenderer.invoke('providers:inspect', provider),
   hideProvider: () => ipcRenderer.invoke('providers:hide'),
+  reportSignInViewport: (rect: SignInViewport) => ipcRenderer.invoke('providers:viewport', rect),
   listSidebarChats: (provider) => ipcRenderer.invoke('import:sidebar', provider),
   importSidebarChat: (provider, chat: SidebarChat, groupId) =>
     ipcRenderer.invoke('import:chat', provider, chat, groupId),
@@ -35,7 +37,8 @@ const api: RelayApi = {
   onComplete: (cb) => subscribe('chat:complete', cb),
   onError: (cb) => subscribe('chat:error', cb),
   onMessagesChanged: (cb) => subscribe('messages:changed', cb),
-  onInspecting: (cb) => subscribe('providers:inspecting', cb)
+  onInspecting: (cb) => subscribe('providers:inspecting', cb),
+  onToast: (cb) => subscribe('ui:toast', cb)
 }
 
 contextBridge.exposeInMainWorld('relay', api)

@@ -21,11 +21,17 @@ export function displayName(provider: ProviderId, grokBot = false): string {
 }
 
 export function statusCopy(status: AuthStatus, provider: ProviderId): string {
-  if (status === 'signed_in') return 'Signed in'
+  if (status === 'signed_in') return 'Connected'
   if (status === 'verification_needed') return 'Verification needed'
   if (provider === 'chatgpt') return 'Import only · Set up replies'
   if (provider === 'claude') return 'Import only'
   return 'Not connected'
+}
+
+export function yourAiAction(status: AuthStatus): 'connected' | 'verify' | 'signin' {
+  if (status === 'signed_in') return 'connected'
+  if (status === 'verification_needed') return 'verify'
+  return 'signin'
 }
 
 export const IMPORT_SOURCES: Array<{
