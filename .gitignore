@@ -10,3 +10,4 @@ coverage
 *.db-journal
 .idea
 .vscode
+dist-extension

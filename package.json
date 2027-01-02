@@ -19,6 +19,10 @@
     "dist:win": "npm run rebuild:electron && npm run build && electron-builder --win --publish never",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
+    "build:extension": "node scripts/build-extension.mjs",
+    "build:web": "node scripts/build-web.mjs",
+    "dev:web": "vite --config vite.web.config.ts",
+    "preview:web": "vite preview --config vite.web.config.ts",
     "postinstall": "electron-builder install-app-deps"
   },
   "dependencies": {

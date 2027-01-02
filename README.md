@@ -17,6 +17,21 @@ Each provider runs in its own persistent `WebContentsView` (`persist:chatgpt`, `
 - Two-way visibility with echo protection and `maxAutoHops`
 - Selector fallbacks in `electron/adapters/selectors.json`, optional remote override
 
+## Web app and Chrome extension
+
+Relay also runs as a website in Chrome. The web app stores chats in the browser and talks to ChatGPT, Claude, and Grok through the Relay Chrome extension, using the accounts already signed in there. There are still no extra API fees.
+
+```bash
+npm install
+npm run build:extension
+npm run build:web
+npm run preview:web
+```
+
+Then open the preview URL, download `/relay-chrome-extension.zip`, unzip it, open `chrome://extensions`, and choose **Load unpacked**.
+
+`npm run build` remains the Electron desktop build.
+
 ## Develop
 
 ```bash
