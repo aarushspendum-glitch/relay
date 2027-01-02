@@ -1,13 +1,25 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BaseWindow, WebContentsView, dialog, ipcMain, session } from 'electron'
-import { PROVIDERS, type ProviderId, type SidebarChat } from '../../shared/types'
+import { PROVIDERS, type ProviderId, type ProviderViewMode, type SidebarChat, type SignInViewport } from '../../shared/types'
+import { PROVIDER_META } from '../../shared/providers'
 import { RelayStore } from '../db/store'
 import { Orchestrator } from '../orchestrator/engine'
 import { parseArchiveZip } from '../import/zip'
 import { loadBundledSelectors, loadRemoteSelectors } from '../adapters/selectors'
-import { ProviderSession, TOP_BAR } from './providers'
+import { ProviderSession } from './providers'
 import { chromeUserAgent } from './ua'
+import {
+  clampViewport,
+  connectedToast,
+  fallbackSignInBounds,
+  shouldAutoReturnToRelay,
+  shouldCompleteSignIn,
+  SIGNIN_POLL_MS,
+  windowBackground,
+  type ProviderViewMode as InternalViewMode,
+  type Rect
+} from './view-state'
 
 function preloadFile(name: string): string {
   const mjs = join(__dirname, `../preload/${name}.mjs`)
@@ -21,21 +33,34 @@ let store: RelayStore
 let orchestrator: Orchestrator
 const sessions = new Map<ProviderId, ProviderSession>()
 let inspecting: ProviderId | null = null
+let viewMode: InternalViewMode = 'hidden'
+let signInViewport: Rect | null = null
+let signInWatch: ReturnType<typeof setInterval> | null = null
+let autoReturning = false
+let sawUnsignedDuringSignIn = false
 let activeGroupId: string | null = null
 
 function ui() {
   return relayView?.webContents ?? null
 }
 
+function currentViewport(): Rect | null {
+  if (!win || !inspecting) return null
+  const [width, height] = win.getContentSize()
+  if (signInViewport) return clampViewport(signInViewport, width, height)
+  return fallbackSignInBounds(width, height)
+}
+
 function layout(): void {
   if (!win || !relayView) return
   const [width, height] = win.getContentSize()
-  if (inspecting) {
-    relayView.setBounds({ x: 0, y: 0, width, height: TOP_BAR })
-    sessions.get(inspecting)?.layoutInspect(win)
-  } else {
-    relayView.setBounds({ x: 0, y: 0, width, height })
-    for (const session of sessions.values()) session.layoutFull(win)
+  relayView.setBounds({ x: 0, y: 0, width, height })
+  const viewport = currentViewport()
+  for (const provider of PROVIDERS) {
+    const session = sessions.get(provider)
+    if (!session) continue
+    if (inspecting === provider && viewport) session.showInFrame(viewport)
+    else session.hideKeepAlive(win)
   }
 }
 
@@ -45,12 +70,50 @@ function restack(): void {
     const session = sessions.get(provider)
     if (session) win.contentView.addChildView(session.view)
   }
+  win.contentView.addChildView(relayView)
   if (inspecting) {
     const active = sessions.get(inspecting)
     if (active) win.contentView.addChildView(active.view)
   }
-  win.contentView.addChildView(relayView)
   layout()
+}
+
+function emitViewState(): void {
+  ui()?.send('providers:inspecting', {
+    provider: inspecting,
+    mode: viewMode === 'hidden' ? null : viewMode
+  })
+}
+
+function stopSignInWatch(): void {
+  if (!signInWatch) return
+  clearInterval(signInWatch)
+  signInWatch = null
+}
+
+function startSignInWatch(): void {
+  stopSignInWatch()
+  signInWatch = setInterval(() => {
+    void maybeAutoReturn()
+  }, SIGNIN_POLL_MS)
+}
+
+async function maybeAutoReturn(): Promise<void> {
+  if (autoReturning || !inspecting || viewMode !== 'signin') return
+  const session = sessions.get(inspecting)
+  if (!session) return
+  autoReturning = true
+  try {
+    const status = await session.detectAuth()
+    if (status !== 'signed_in') sawUnsignedDuringSignIn = true
+    if (!inspecting || !shouldCompleteSignIn(viewMode, status, sawUnsignedDuringSignIn)) return
+    const provider = inspecting
+    hideProvider()
+    ui()?.send('ui:toast', { message: connectedToast(PROVIDER_META[provider].label) })
+    await broadcastStatus()
+  } finally {
+    autoReturning = false
+  }
 }
 
 async function broadcastStatus(): Promise<void> {
@@ -64,18 +127,29 @@ async function broadcastStatus(): Promise<void> {
     })
   }
   ui()?.send('providers:status', statuses)
+  if (viewMode === 'signin') await maybeAutoReturn()
 }
 
-async function showProvider(provider: ProviderId): Promise<void> {
+async function showProvider(provider: ProviderId, mode: ProviderViewMode = 'signin'): Promise<void> {
   inspecting = provider
+  viewMode = mode
+  signInViewport = null
+  sawUnsignedDuringSignIn = false
   restack()
-  ui()?.send('providers:inspecting', provider)
+  emitViewState()
+  if (mode === 'signin') startSignInWatch()
+  else stopSignInWatch()
+  if (mode === 'signin') await maybeAutoReturn()
 }
 
 function hideProvider(): void {
   inspecting = null
+  viewMode = 'hidden'
+  signInViewport = null
+  sawUnsignedDuringSignIn = false
+  stopSignInWatch()
   restack()
-  ui()?.send('providers:inspecting', null)
+  emitViewState()
 }
 
 function createWindow(): void {
@@ -85,7 +159,7 @@ function createWindow(): void {
     minWidth: 980,
     minHeight: 680,
     title: 'Relay',
-    backgroundColor: '#0c0d12',
+    backgroundColor: windowBackground(store.getSettings().lightTheme),
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     autoHideMenuBar: true
   })
@@ -114,6 +188,7 @@ function createWindow(): void {
     session.attachBehind(win)
   }
 
+  relayView.setBackgroundColor(windowBackground(store.getSettings().lightTheme))
   win.contentView.addChildView(relayView)
   layout()
   const relayout = () => {
@@ -183,8 +258,19 @@ function bindIpc(): void {
     }
     return statuses
   })
-  ipcMain.handle('providers:show', async (_e, provider: ProviderId) => showProvider(provider))
+  ipcMain.handle('providers:show', async (_e, provider: ProviderId) => showProvider(provider, 'signin'))
+  ipcMain.handle('providers:inspect', async (_e, provider: ProviderId) => showProvider(provider, 'inspect'))
   ipcMain.handle('providers:hide', () => hideProvider())
+  ipcMain.handle('providers:viewport', (_e, rect: SignInViewport) => {
+    if (!inspecting || !rect) return
+    signInViewport = {
+      x: Number(rect.x) || 0,
+      y: Number(rect.y) || 0,
+      width: Number(rect.width) || 0,
+      height: Number(rect.height) || 0
+    }
+    layout()
+  })
   ipcMain.handle('import:sidebar', async (_e, provider: ProviderId) => {
     return sessions.get(provider)?.listSidebarChats() ?? []
   })
@@ -248,6 +334,9 @@ function bindIpc(): void {
   ipcMain.handle('settings:get', () => store.getSettings())
   ipcMain.handle('settings:update', async (_e, patch) => {
     const next = store.updateSettings(patch)
+    const background = windowBackground(next.lightTheme)
+    win?.setBackgroundColor(background)
+    relayView?.setBackgroundColor(background)
     if (next.selectorsUrl) {
       try {
         await loadRemoteSelectors(next.selectorsUrl)
@@ -271,7 +360,7 @@ app.whenReady().then(() => {
   loadBundledSelectors()
   store = new RelayStore(join(app.getPath('userData'), 'relay.db'))
   if (store.listGroups().length === 0) store.createGroup('Relay')
-  orchestrator = new Orchestrator(store, sessions, ui, showProvider)
+  orchestrator = new Orchestrator(store, sessions, ui, (provider) => showProvider(provider, 'signin'))
   bindIpc()
   createWindow()
   const settings = store.getSettings()

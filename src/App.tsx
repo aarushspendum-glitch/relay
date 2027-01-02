@@ -8,6 +8,7 @@ import {
   type Message,
   type ProviderId,
   type ProviderStatus,
+  type ProviderViewMode,
   type SidebarChat
 } from '../shared/types'
 import { PROVIDER_META } from '../shared/providers'
@@ -23,6 +24,7 @@ import {
   IconHandoff,
   IconImport,
   IconLink,
+  IconMoon,
   IconMore,
   IconNotes,
   IconPaperclip,
@@ -36,7 +38,7 @@ import {
   IconSplit,
   IconSun
 } from './components/Icons'
-import { IMPORT_SOURCES, PROVIDER_ROLE, YOUR_AI_ROWS, displayName, statusCopy } from './ui'
+import { IMPORT_SOURCES, PROVIDER_ROLE, YOUR_AI_ROWS, displayName, statusCopy, yourAiAction } from './ui'
 
 const MENTION_OPTIONS = [
   { token: '@chatgpt', label: 'ChatGPT', id: 'chatgpt' as const, grokBot: false },
@@ -57,6 +59,8 @@ export default function App() {
   const [statuses, setStatuses] = useState<ProviderStatus[]>([])
   const [draft, setDraft] = useState('')
   const [inspecting, setInspecting] = useState<ProviderId | null>(null)
+  const [viewMode, setViewMode] = useState<ProviderViewMode | null>(null)
+  const [toast, setToast] = useState('')
   const [notesOpen, setNotesOpen] = useState(false)
   const [splitView, setSplitView] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -79,6 +83,7 @@ export default function App() {
   const [handoffFor, setHandoffFor] = useState<string | null>(null)
   const [moreFor, setMoreFor] = useState<string | null>(null)
   const threadRef = useRef<HTMLDivElement>(null)
+  const signInViewportRef = useRef<HTMLDivElement>(null)
 
   const active = groups.find((group) => group.id === activeId) ?? null
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent)
@@ -111,7 +116,13 @@ export default function App() {
       setSettings(await window.relay.getSettings())
     })()
     const offStatus = window.relay.onProviderStatus(setStatuses)
-    const offInspect = window.relay.onInspecting(setInspecting)
+    const offInspect = window.relay.onInspecting((state) => {
+      setInspecting(state.provider)
+      setViewMode(state.mode)
+    })
+    const offToast = window.relay.onToast((event) => {
+      setToast(event.message)
+    })
     const offChanged = window.relay.onMessagesChanged((groupId) => {
       void loadGroup(groupId)
     })
@@ -124,6 +135,7 @@ export default function App() {
     return () => {
       offStatus()
       offInspect()
+      offToast()
       offChanged()
       offChunk()
       offError()
@@ -133,6 +145,51 @@ export default function App() {
   useEffect(() => {
     threadRef.current?.scrollTo({ top: threadRef.current.scrollHeight })
   }, [messages])
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('light', light)
+    document.body.classList.toggle('light', light)
+  }, [light])
+
+  useEffect(() => {
+    if (!toast) return
+    const timer = window.setTimeout(() => setToast(''), 2800)
+    return () => window.clearTimeout(timer)
+  }, [toast])
+
+  useEffect(() => {
+    if (!inspecting) return
+    let observer: ResizeObserver | null = null
+    let frame = 0
+    const report = () => {
+      const node = signInViewportRef.current
+      if (!node) return
+      const rect = node.getBoundingClientRect()
+      void window.relay.reportSignInViewport({
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height
+      })
+    }
+    const start = () => {
+      const node = signInViewportRef.current
+      if (!node) {
+        frame = window.requestAnimationFrame(start)
+        return
+      }
+      report()
+      observer = new ResizeObserver(report)
+      observer.observe(node)
+      window.addEventListener('resize', report)
+    }
+    start()
+    return () => {
+      window.cancelAnimationFrame(frame)
+      observer?.disconnect()
+      window.removeEventListener('resize', report)
+    }
+  }, [inspecting, viewMode])
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -287,7 +344,7 @@ export default function App() {
   )
 
   return (
-    <div className={`app ${inspecting ? 'inspecting' : ''} ${mac ? 'mac' : ''} ${light ? 'light' : ''} ${collapsed ? 'collapsed' : ''}`}>
+    <div className={`app ${mac ? 'mac' : ''} ${light ? 'light' : ''} ${collapsed ? 'collapsed' : ''}`}>
       {!settings.onboardingComplete && (
         <Onboarding
           onDone={async () => {
@@ -295,24 +352,6 @@ export default function App() {
           }}
         />
       )}
-
-      <div className="inspect-bar">
-        <div className="side-brand" style={{ padding: 0 }}>
-          <RelayLogo />
-          <strong>Relay</strong>
-        </div>
-        {inspecting && (
-          <button className="back-relay" onClick={() => void window.relay.hideProvider()}>
-            Back to Relay
-          </button>
-        )}
-        <div className="spacer" />
-        {inspecting && (
-          <span className="muted">
-            {PROVIDER_META[inspecting].label} · {statusLabel(statuses.find((item) => item.id === inspecting)?.status ?? 'unknown')}
-          </span>
-        )}
-      </div>
 
       <aside className="sidebar">
         <div className="side-brand">
@@ -366,6 +405,26 @@ export default function App() {
         </div>
 
         <div className="side-foot">
+          <div className="theme-pill" role="group" aria-label="Display mode">
+            <button
+              type="button"
+              className={!light ? 'on' : ''}
+              aria-pressed={!light}
+              onClick={() => void saveSettings({ lightTheme: false })}
+            >
+              <IconMoon />
+              Dark
+            </button>
+            <button
+              type="button"
+              className={light ? 'on' : ''}
+              aria-pressed={light}
+              onClick={() => void saveSettings({ lightTheme: true })}
+            >
+              <IconSun />
+              Light
+            </button>
+          </div>
           <button type="button" title="Saved locally on this computer">
             <IconCloud />
             Cloud saves
@@ -391,6 +450,13 @@ export default function App() {
           <div className="chat-title">{title}</div>
           {!landing && active?.name === 'Focus timer' && <span className="example-tag">Example</span>}
           <div className="spacer" />
+          <button
+            className="icon-ghost"
+            aria-label={light ? 'Switch to dark mode' : 'Switch to light mode'}
+            onClick={() => void saveSettings({ lightTheme: !light })}
+          >
+            {light ? <IconMoon /> : <IconSun />}
+          </button>
           <button className="your-ais" onClick={() => setYourAisOpen(true)}>
             <IconLink />
             Your AIs
@@ -492,7 +558,6 @@ export default function App() {
                           )}
                           {moreFor === message.id && (
                             <div className="provider-menu" style={{ position: 'relative', bottom: 'auto', left: 8 }}>
-                              <button onClick={() => void window.relay.showProvider(provider)}>Inspect view</button>
                               <button
                                 onClick={() => {
                                   void navigator.clipboard.writeText(message.content)
@@ -712,29 +777,87 @@ export default function App() {
             </div>
             {YOUR_AI_ROWS.map((row) => {
               const status = statuses.find((item) => item.id === row.provider)?.status ?? 'unknown'
+              const action = yourAiAction(status)
               return (
-                <button
-                  key={row.key}
-                  className="modal-row"
-                  onClick={async () => {
-                    setYourAisOpen(false)
-                    await window.relay.showProvider(row.provider)
-                  }}
-                >
+                <div key={row.key} className="modal-row ai-row">
                   <ProviderLogo id={row.provider} grokBot={row.grokBot} size={36} />
                   <div>
                     <strong>{row.label}</strong>
-                    <div className="hint">{status === 'signed_in' ? 'Signed in · Inspect view' : statusCopy(status, row.provider)}</div>
+                    <div className="hint">{action === 'connected' ? 'Connected' : statusCopy(status, row.provider)}</div>
                   </div>
-                  <span className="chev">
-                    <IconChevron dir="right" />
-                  </span>
-                </button>
+                  {action === 'connected' ? (
+                    <div className="ai-actions">
+                      <span className="connected-pill">Connected</span>
+                      <button
+                        type="button"
+                        className="ghost compact"
+                        onClick={async () => {
+                          await window.relay.resetProviderSession(row.provider)
+                          setStatuses(await window.relay.getProviderStatuses())
+                        }}
+                      >
+                        Sign out
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost compact"
+                        onClick={async () => {
+                          setYourAisOpen(false)
+                          await window.relay.resetProviderSession(row.provider)
+                          await window.relay.showProvider(row.provider)
+                        }}
+                      >
+                        Reconnect
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="primary compact"
+                      onClick={async () => {
+                        setYourAisOpen(false)
+                        await window.relay.showProvider(row.provider)
+                      }}
+                    >
+                      {action === 'verify' ? 'Verify' : 'Sign in'}
+                    </button>
+                  )}
+                </div>
               )
             })}
           </div>
         </div>
       )}
+
+      {inspecting && (
+        <div className="signin-overlay">
+          <div className="signin-sheet">
+            <div className="signin-head">
+              <div className="signin-brand">
+                <RelayLogo size={22} />
+                <div>
+                  <h2>
+                    {viewMode === 'inspect'
+                      ? `Inspect ${PROVIDER_META[inspecting].label}`
+                      : `Sign in to ${PROVIDER_META[inspecting].label}`}
+                  </h2>
+                  <p>
+                    {viewMode === 'inspect'
+                      ? 'Debug view of the live provider page.'
+                      : "You'll return to Relay automatically once signed in"}
+                  </p>
+                </div>
+              </div>
+              <button className="back-relay" onClick={() => void window.relay.hideProvider()}>
+                Cancel / Back to Relay
+              </button>
+            </div>
+            <div className="signin-viewport" ref={signInViewportRef} />
+          </div>
+        </div>
+      )}
+
+      {toast && <div className="toast">{toast}</div>}
 
       {settingsOpen && settings && (
         <SettingsModal
@@ -947,6 +1070,19 @@ function SettingsModal({
               <button key={id} className="settings-item" onClick={() => void window.relay.resetProviderSession(id)}>
                 Reset {PROVIDER_META[id].label} session
                 <span className="muted"> · {statusLabel(statuses.find((item) => item.id === id)?.status ?? 'unknown')}</span>
+              </button>
+            ))}
+            <div className="settings-split" />
+            {PROVIDERS.map((id) => (
+              <button
+                key={`inspect-${id}`}
+                className="settings-item"
+                onClick={() => {
+                  onClose()
+                  void window.relay.inspectProvider(id)
+                }}
+              >
+                Inspect {PROVIDER_META[id].label} provider page
               </button>
             ))}
             <button className="ghost" onClick={() => onPane('root')}>

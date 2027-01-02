@@ -6,7 +6,8 @@ Each provider runs in its own persistent `WebContentsView` (`persist:chatgpt`, `
 
 ## Features
 
-- One-click provider sign-in with isolated persistent sessions
+- One-click provider sign-in with isolated persistent sessions, shown only in a Relay sign-in sheet
+- Light and dark display modes with a sidebar switcher, top-bar toggle, and saved preference
 - Google sign-in compatibility: Firefox user-agent and stripped Chromium client hints on `accounts.google.com` (and related OAuth endpoints) for ChatGPT, Claude, and Grok
 - Your AIs connection modal with live Signed in / Sign in / Verification needed status
 - Live sidebar import, with Chat vs Code/Codex lists for ChatGPT and Claude
@@ -65,4 +66,6 @@ Relay merges the remote file over the bundled fallbacks. If the download fails, 
 
 ## Sign-in notes
 
-Open **Your AIs** and choose a provider to bring that live view forward for login, 2FA, or CAPTCHA, then **Back to Relay**. **Continue with Google** uses a Firefox user-agent on Google account pages so ChatGPT, Claude, and Grok can finish OAuth inside Relay. Sessions persist across restarts. Use **Settings → Help & checks → Reset session** to sign a provider out of Relay only.
+Open **Your AIs** and choose **Sign in** for a provider. Relay shows that login page in a centered sign-in sheet, then returns to Relay automatically once the account is connected. **Continue with Google** uses a Firefox user-agent on Google account pages so ChatGPT, Claude, and Grok can finish OAuth inside Relay. Sessions persist across restarts. Use **Sign out** in Your AIs, or **Settings → Help & checks → Reset session**, to sign a provider out of Relay only. Debug **Inspect provider page** actions live in **Settings → Help & checks**.
+
+Use the Dark / Light control in the sidebar footer, the sun/moon button in the top bar, or **Settings → Use light theme** to change display mode. The choice is saved across restarts.

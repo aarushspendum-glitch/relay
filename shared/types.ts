@@ -109,6 +109,24 @@ export interface StreamErrorEvent {
   error: string
 }
 
+export type ProviderViewMode = 'signin' | 'inspect'
+
+export interface ProviderViewState {
+  provider: ProviderId | null
+  mode: ProviderViewMode | null
+}
+
+export interface SignInViewport {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export interface ToastEvent {
+  message: string
+}
+
 export interface RelayApi {
   listGroups: () => Promise<Group[]>
   createGroup: (name?: string) => Promise<Group>
@@ -129,7 +147,9 @@ export interface RelayApi {
   deleteMemory: (id: string) => Promise<void>
   getProviderStatuses: () => Promise<ProviderStatus[]>
   showProvider: (provider: ProviderId) => Promise<void>
+  inspectProvider: (provider: ProviderId) => Promise<void>
   hideProvider: () => Promise<void>
+  reportSignInViewport: (rect: SignInViewport) => Promise<void>
   listSidebarChats: (provider: ProviderId) => Promise<SidebarChat[]>
   importSidebarChat: (provider: ProviderId, chat: SidebarChat, groupId?: string) => Promise<Group>
   importArchive: () => Promise<{ imported: number; skipped: number }>
@@ -141,5 +161,6 @@ export interface RelayApi {
   onComplete: (cb: (event: StreamCompleteEvent) => void) => () => void
   onError: (cb: (event: StreamErrorEvent) => void) => () => void
   onMessagesChanged: (cb: (groupId: string) => void) => () => void
-  onInspecting: (cb: (provider: ProviderId | null) => void) => () => void
+  onInspecting: (cb: (state: ProviderViewState) => void) => () => void
+  onToast: (cb: (event: ToastEvent) => void) => () => void
 }

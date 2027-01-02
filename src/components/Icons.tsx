@@ -165,6 +165,19 @@ export function IconSun() {
   )
 }
 
+export function IconMoon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden>
+      <path
+        d="M10.6 2.8A5.4 5.4 0 1 0 13.2 11 4.4 4.4 0 0 1 10.6 2.8Z"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
 export function IconSliders() {
   return (
     <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden>
