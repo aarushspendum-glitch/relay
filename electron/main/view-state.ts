@@ -63,5 +63,5 @@ export function connectedToast(label: string): string {
 }
 
 export function windowBackground(lightTheme: boolean): string {
-  return lightTheme ? '#FAF9F6' : '#1C1C1A'
+  return lightTheme ? '#F7FCF9' : '#1B211E'
 }
