@@ -30,7 +30,18 @@ npm run preview:web
 
 Then open the preview URL, download `/relay-chrome-extension.zip`, unzip it, open `chrome://extensions`, and choose **Load unpacked**.
 
-`npm run build` remains the Electron desktop build.
+## Phone-to-desktop remote relay
+
+The full-stack server in `server/` serves the built web app, `/relay-chrome-extension.zip`, and the pairing bridge (`/api/bridge/...`, `/ws/bridge`).
+
+```bash
+npm run build:web
+npm start
+```
+
+`PORT` defaults to `8787`. On a desktop Chrome window or the Mac app, open **Settings → Connect Phone** (or the extension popup) to get a 6-character code and QR link. Open that link on your phone to send ChatGPT, Claude, and Grok prompts through the paired computer. There are still no extra API fees.
+
+`npm run build` remains the Electron desktop build. Use `npm run start:desktop` to launch the Mac/Windows app.
 
 ## Develop
 
@@ -39,7 +50,7 @@ npm install
 npm run dev
 ```
 
-`npm install` rebuilds `better-sqlite3` against Electron. `npm test` rebuilds it for Node so Vitest can load the native module. After tests, run `npm run rebuild:electron` before `npm start` or a packaged build.
+`npm install` rebuilds `better-sqlite3` against Electron. `npm test` rebuilds it for Node so Vitest can load the native module. After tests, run `npm run rebuild:electron` before `npm run start:desktop` or a packaged build.
 
 ## Test
 

@@ -20,7 +20,7 @@
   "background": {
     "service_worker": "service-worker.js"
   },
-  "permissions": ["tabs", "scripting", "storage", "cookies"],
+  "permissions": ["tabs", "scripting", "storage", "cookies", "alarms"],
   "host_permissions": [
     "https://chatgpt.com/*",
     "https://chat.openai.com/*",

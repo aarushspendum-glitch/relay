@@ -360,4 +360,10 @@ export class WebStore {
   exportSnapshot(): WebStoreSnapshot {
     return structuredClone(this.snapshot)
   }
+
+  replaceSnapshot(snapshot: WebStoreSnapshot): void {
+    this.snapshot = structuredClone(snapshot)
+    if (this.snapshot.groups.length === 0) this.createGroup('Relay')
+    void this.persist()
+  }
 }

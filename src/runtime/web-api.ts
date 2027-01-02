@@ -45,7 +45,7 @@ function pickZipFile(): Promise<ArrayBuffer | null> {
   })
 }
 
-export async function createWebRuntime(): Promise<{ api: RelayApi; web: RelayWebApi }> {
+export async function createWebRuntime(): Promise<{ api: RelayApi; web: RelayWebApi; store: WebStore }> {
   const store = new WebStore(new IndexedDbBackend())
   await store.init()
   const bridge = new ExtensionBridge(new WindowTransport())
@@ -263,5 +263,5 @@ export async function createWebRuntime(): Promise<{ api: RelayApi; web: RelayWeb
     }
   }
 
-  return { api, web }
+  return { api, web, store }
 }

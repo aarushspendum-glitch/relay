@@ -14,6 +14,22 @@
       </div>
     </header>
     <ul id="providers"></ul>
+    <section class="remote">
+      <div class="remote-head">
+        <strong>Connect Phone</strong>
+        <span class="muted" id="remote-state">Off</span>
+      </div>
+      <label>
+        Server URL
+        <input id="server-url" type="url" placeholder="https://your-relay-app" />
+      </label>
+      <div id="pair-box" hidden>
+        <div class="pair-code" id="pair-code"></div>
+        <img id="pair-qr" alt="Pairing QR code" width="160" height="160" />
+        <a id="pair-link" href="#" target="_blank" rel="noreferrer">Open pairing link</a>
+      </div>
+      <button id="remote-toggle" type="button">Connect Phone</button>
+    </section>
     <button id="open" type="button">Open Relay</button>
     <script src="popup.js"></script>
   </body>
