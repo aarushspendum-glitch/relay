@@ -47,3 +47,10 @@ button {
   font-weight: 600;
   cursor: pointer;
 }
+button + button { margin-top: 8px; }
+button[hidden] { display: none; }
+#connect {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+}

@@ -1,3 +1,5 @@
+importScripts('origins.js')
+
 const PROVIDERS = {
   chatgpt: {
     homeUrl: 'https://chatgpt.com/',
@@ -22,7 +24,14 @@ let relayOrigin = ''
 
 chrome.runtime.onInstalled.addListener(() => {
   void chrome.storage.local.set({ relayInstalledAt: Date.now() })
+  void registerApprovedOrigins()
 })
+
+chrome.runtime.onStartup.addListener(() => {
+  void registerApprovedOrigins()
+})
+
+void registerApprovedOrigins()
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   handleMessage(message, sender)
@@ -33,41 +42,146 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 async function handleMessage(message, sender) {
   if (!message || typeof message !== 'object') throw new Error('Invalid Relay message')
+  if (message.type === 'relay-origin-allowed') {
+    const origin = senderOrigin(sender) || message.origin || ''
+    return isAllowedOrigin(origin)
+  }
+  if (message.type === 'relay-approve-origin') {
+    assertExtensionPage(sender)
+    return approveOrigin(message.origin, message.tabId)
+  }
   if (message.type === 'relay-handshake') {
-    if (sender.tab?.id) relayTabId = sender.tab.id
-    if (message.origin) {
-      relayOrigin = message.origin
-      await chrome.storage.local.set({ relayOrigin })
-    }
+    await assertRelaySender(sender)
     return { connected: true, version: 1 }
   }
   if (message.type === 'relay-popup-status') {
-    return { statuses: await getStatuses(), relayOrigin: relayOrigin || (await chrome.storage.local.get('relayOrigin')).relayOrigin || '' }
+    assertExtensionPage(sender)
+    return { statuses: await getStatuses(), relayOrigin: await currentRelayOrigin() }
   }
   if (message.type === 'relay-open') {
-    const stored = await chrome.storage.local.get('relayOrigin')
-    const origin = relayOrigin || stored.relayOrigin || 'http://127.0.0.1:4173'
-    await chrome.tabs.create({ url: origin, active: true })
+    assertExtensionPage(sender)
+    const origin = await currentRelayOrigin()
+    const approved = await approvedOrigins()
+    await chrome.tabs.create({ url: self.RelayOrigins.relayOpenUrl(origin, approved), active: true })
     return true
   }
   if (message.type !== 'relay-request') throw new Error('Unknown Relay message')
-  if (sender.tab?.id) relayTabId = sender.tab.id
+  await assertRelaySender(sender)
   return dispatch(message.method, message.payload || {}, message.id)
+}
+
+async function approvedOrigins() {
+  const stored = await chrome.storage.local.get('allowedOrigins')
+  return Array.isArray(stored.allowedOrigins) ? stored.allowedOrigins : []
+}
+
+async function isAllowedOrigin(origin) {
+  return self.RelayOrigins.isAllowedRelayOrigin(origin, await approvedOrigins())
+}
+
+async function currentRelayOrigin() {
+  if (relayOrigin && (await isAllowedOrigin(relayOrigin))) return relayOrigin
+  const stored = await chrome.storage.local.get('relayOrigin')
+  if (stored.relayOrigin && (await isAllowedOrigin(stored.relayOrigin))) return stored.relayOrigin
+  return 'http://127.0.0.1:4173'
+}
+
+function senderOrigin(sender) {
+  if (sender.origin) return sender.origin
+  try {
+    return new URL(sender.tab?.url || sender.url || '').origin
+  } catch {
+    return ''
+  }
+}
+
+function assertExtensionPage(sender) {
+  const url = sender.url || ''
+  if (!url.startsWith(chrome.runtime.getURL(''))) {
+    throw new Error('Relay extension page required')
+  }
+}
+
+async function assertRelaySender(sender) {
+  const origin = senderOrigin(sender)
+  if (!(await isAllowedOrigin(origin))) throw new Error('Relay origin is not allowed')
+  if (!sender.tab?.id) throw new Error('Relay tab required')
+  relayTabId = sender.tab.id
+  relayOrigin = origin
+  await chrome.storage.local.set({ relayOrigin: origin })
+}
+
+async function approveOrigin(origin, tabId) {
+  const normalized = self.RelayOrigins.normalizeOrigin(origin)
+  if (!normalized) throw new Error('Invalid Relay origin')
+  const granted = await chrome.permissions.contains({ origins: [`${normalized}/*`] })
+  if (!granted && !self.RelayOrigins.isBuiltinRelayOrigin(normalized)) {
+    throw new Error('Site permission is required')
+  }
+  if (tabId) {
+    const [{ result }] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: () => Boolean(window.__RELAY_APP__ || document.querySelector('meta[name="relay-app"]'))
+    })
+    if (!result) throw new Error('Open a Relay page before connecting this site')
+  }
+  const next = Array.from(new Set([...(await approvedOrigins()), normalized]))
+  await chrome.storage.local.set({ allowedOrigins: next, relayOrigin: normalized })
+  relayOrigin = normalized
+  await registerApprovedOrigins()
+  if (tabId) {
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      files: ['origins.js', 'relay-bridge.js']
+    })
+  }
+  return true
+}
+
+async function registerApprovedOrigins() {
+  const approved = (await approvedOrigins()).filter((origin) => !self.RelayOrigins.isBuiltinRelayOrigin(origin))
+  try {
+    await chrome.scripting.unregisterContentScripts({ ids: ['relay-bridge-approved'] })
+  } catch {
+    // none registered yet
+  }
+  if (approved.length === 0) return
+  await chrome.scripting.registerContentScripts([
+    {
+      id: 'relay-bridge-approved',
+      matches: approved.map((origin) => `${origin}/*`),
+      js: ['origins.js', 'relay-bridge.js'],
+      runAt: 'document_start'
+    }
+  ])
 }
 
 async function dispatch(method, payload, requestId) {
   if (method === 'ping') return { ok: true, version: 1 }
   if (method === 'getStatuses') return getStatuses()
-  if (method === 'showProvider') return showProvider(payload.provider, true)
+  if (method === 'showProvider') return showProvider(requireProvider(payload.provider), true)
   if (method === 'hideProvider') return hideProvider()
-  if (method === 'focusProvider') return showProvider(payload.provider, true)
-  if (method === 'listSidebarChats') return listSidebarChats(payload.provider)
-  if (method === 'readHistory') return providerAction(payload.provider, 'readHistory')
-  if (method === 'openThread') return openThread(payload.provider, payload.url, false)
-  if (method === 'sendAndStream') return sendAndStream(payload.provider, payload.prompt, payload.threadUrl, requestId)
-  if (method === 'resetSession') return resetSession(payload.provider)
-  if (method === 'getTabState') return getTabState(payload.provider)
+  if (method === 'focusProvider') return showProvider(requireProvider(payload.provider), true)
+  if (method === 'listSidebarChats') return listSidebarChats(requireProvider(payload.provider))
+  if (method === 'readHistory') return providerAction(requireProvider(payload.provider), 'readHistory')
+  if (method === 'openThread') return openThread(requireProvider(payload.provider), payload.url, false)
+  if (method === 'sendAndStream') {
+    return sendAndStream(requireProvider(payload.provider), String(payload.prompt || ''), payload.threadUrl, requestId)
+  }
+  if (method === 'resetSession') return resetSession(requireProvider(payload.provider))
+  if (method === 'getTabState') return getTabState(requireProvider(payload.provider))
   throw new Error(`Unknown Relay method ${method}`)
+}
+
+function requireProvider(provider) {
+  if (!PROVIDERS[provider]) throw new Error('Unknown provider')
+  return provider
+}
+
+function safeProviderUrl(provider, url) {
+  if (url && self.RelayOrigins.isAllowedProviderUrl(provider, url)) return url
+  if (url) throw new Error('Provider URL is not allowed')
+  return PROVIDERS[provider].homeUrl
 }
 
 async function getStatuses() {
@@ -165,11 +279,12 @@ async function getTabState(provider) {
 }
 
 async function openThread(provider, url, active) {
+  const nextUrl = safeProviderUrl(provider, url || PROVIDERS[provider].homeUrl)
   const tab = await ensureTab(provider, active)
   const current = (tab.url || '').split('?')[0]
-  const next = (url || PROVIDERS[provider].homeUrl).split('?')[0]
+  const next = nextUrl.split('?')[0]
   if (current !== next) {
-    await chrome.tabs.update(tab.id, { url: url || PROVIDERS[provider].homeUrl, active })
+    await chrome.tabs.update(tab.id, { url: nextUrl, active })
     await waitForTab(tab.id)
   }
   return chrome.tabs.get(tab.id)
@@ -180,15 +295,20 @@ async function ensureTab(provider, active) {
   if (existingId) {
     try {
       const tab = await chrome.tabs.get(existingId)
-      return tab
+      if (tab.url && !self.RelayOrigins.isAllowedProviderUrl(provider, tab.url) && !tab.url.startsWith('https://')) {
+        tabIds[provider] = null
+      } else {
+        return tab
+      }
     } catch {
       tabIds[provider] = null
     }
   }
   const matches = await chrome.tabs.query({ url: PROVIDERS[provider].origins.map((origin) => `${origin}/*`) })
-  if (matches[0]?.id) {
-    tabIds[provider] = matches[0].id
-    return matches[0]
+  const match = matches.find((tab) => tab.url && self.RelayOrigins.isAllowedProviderUrl(provider, tab.url))
+  if (match?.id) {
+    tabIds[provider] = match.id
+    return match
   }
   const created = await chrome.tabs.create({ url: PROVIDERS[provider].homeUrl, active: Boolean(active) })
   tabIds[provider] = created.id
@@ -206,6 +326,9 @@ async function detectAuth(provider, tabId) {
 
 async function providerAction(provider, action, extra = {}, tabId) {
   const tab = tabId ? await chrome.tabs.get(tabId) : await ensureTab(provider, false)
+  if (tab.url && !self.RelayOrigins.isAllowedProviderUrl(provider, tab.url) && !/login|auth|accounts\.google|challenge|captcha/i.test(tab.url)) {
+    throw new Error(`${label(provider)} tab left the allowed site`)
+  }
   await injectProvider(provider, tab.id)
   const response = await chrome.tabs.sendMessage(tab.id, {
     target: 'relay-provider',

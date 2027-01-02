@@ -44,6 +44,7 @@
 
     window.addEventListener('message', (event) => {
       if (event.source !== window) return
+      if (event.origin !== window.location.origin) return
       const data = event.data
       if (!data || data.source !== WEB) return
       if (data.type === 'handshake') {
@@ -57,7 +58,7 @@
           })
           return
         }
-        chrome.runtime.sendMessage({ type: 'relay-handshake', origin: location.origin }, () => {
+        chrome.runtime.sendMessage({ type: 'relay-handshake' }, () => {
           ack()
         })
         return
@@ -106,7 +107,10 @@
 
   function waitForMarker(attempt) {
     if (isRelayPage()) {
-      activate()
+      chrome.runtime.sendMessage({ type: 'relay-origin-allowed' }, (response) => {
+        if (chrome.runtime.lastError || !response?.result) return
+        activate()
+      })
       return
     }
     if (attempt > 40) return

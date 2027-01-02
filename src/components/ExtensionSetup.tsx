@@ -67,6 +67,7 @@ export function ExtensionSetupCard({
               Open <code>chrome://extensions</code>.
             </li>
             <li>Turn on Developer mode, then choose Load unpacked and select the unzipped folder.</li>
+            <li>If this Relay site is not on localhost, open the Relay extension and choose Connect this Relay site.</li>
           </ol>
         </div>
       )}
