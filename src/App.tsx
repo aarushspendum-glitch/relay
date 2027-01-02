@@ -242,6 +242,38 @@ export default function App() {
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        if (searchOpen) {
+          event.preventDefault()
+          setSearchOpen(false)
+          return
+        }
+        if (importOpen) {
+          event.preventDefault()
+          setImportOpen(false)
+          return
+        }
+        if (yourAisOpen) {
+          event.preventDefault()
+          setYourAisOpen(false)
+          return
+        }
+        if (settingsOpen) {
+          event.preventDefault()
+          setSettingsOpen(false)
+          return
+        }
+        if (inspecting) {
+          event.preventDefault()
+          void window.relay.hideProvider()
+          return
+        }
+        if (moreFor) {
+          event.preventDefault()
+          setMoreFor(null)
+        }
+        return
+      }
       const meta = event.metaKey || event.ctrlKey
       if (meta && event.shiftKey && event.key.toLowerCase() === 'o') {
         event.preventDefault()
@@ -254,7 +286,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [searchOpen, importOpen, yourAisOpen, settingsOpen, inspecting, moreFor])
 
   const filteredChats = useMemo(() => {
     return sidebarChats.filter((chat) => {
