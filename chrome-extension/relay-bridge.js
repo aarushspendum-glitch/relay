@@ -123,9 +123,23 @@
     })
   }
 
+  function originAllowed() {
+    return new Promise((resolve) => {
+      try {
+        chrome.runtime.sendMessage({ type: 'relay-origin-check', origin: location.origin }, (response) => {
+          resolve(Boolean(response?.ok && response.result?.allowed))
+        })
+      } catch {
+        resolve(false)
+      }
+    })
+  }
+
   function waitForMarker(attempt) {
     if (isRelayPage()) {
-      activate()
+      void originAllowed().then((allowed) => {
+        if (allowed) activate()
+      })
       return
     }
     if (attempt > 40) return

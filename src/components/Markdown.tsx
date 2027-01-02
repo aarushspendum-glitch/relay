@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { marked } from 'marked'
+import { sanitizeHtml } from '../runtime/sanitize-html'
 
 marked.setOptions({ gfm: true, breaks: true })
 
@@ -27,10 +28,7 @@ export function Markdown({ text }: { text: string }) {
 }
 
 function sanitize(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
-    .replace(/\son\w+="[^"]*"/gi, '')
-    .replace(/\son\w+='[^']*'/gi, '')
+  return sanitizeHtml(html)
 }
 
 function enhance(html: string): string {

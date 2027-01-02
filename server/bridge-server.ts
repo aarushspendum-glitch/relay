@@ -120,7 +120,7 @@ export async function createRelayServer(options: RelayServerOptions = {}): Promi
       const body = await readJson(req)
       const hostKind = parseHostKind(body.hostKind)
       const origin = requestOrigin(req, options.origin)
-      const registration = rooms.registerHost(origin, hostKind)
+      const registration = rooms.registerHost(origin, hostKind, clientIp(req))
       sendJson(res, 200, registration)
       return
     }

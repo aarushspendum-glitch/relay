@@ -1,4 +1,4 @@
-importScripts('remote-host.js')
+importScripts('origin.js', 'remote-host.js')
 
 const PROVIDERS = {
   chatgpt: {
@@ -37,11 +37,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 async function handleMessage(message, sender) {
   if (!message || typeof message !== 'object') throw new Error('Invalid Relay message')
+  if (message.type === 'relay-origin-check') {
+    const origin = sender.tab?.url || message.origin || ''
+    return { allowed: isAllowedRelayOrigin(origin, await readAllowedOrigins()) }
+  }
+  if (message.type === 'relay-allow-origin') {
+    const origin = await allowRelayOrigin(message.origin || '')
+    relayOrigin = origin
+    return { origin }
+  }
   if (message.type === 'relay-handshake') {
+    if (!(await senderOriginAllowed(sender))) throw new Error('Relay is not allowed on this site')
     if (sender.tab?.id) relayTabId = sender.tab.id
-    if (message.origin) {
-      relayOrigin = message.origin
-      await chrome.storage.local.set({ relayOrigin })
+    const origin = normalizeOrigin(sender.tab?.url || message.origin || '')
+    if (origin) {
+      relayOrigin = origin
+      await chrome.storage.local.set({ relayOrigin: origin })
     }
     return { connected: true, version: 1 }
   }
@@ -53,6 +64,7 @@ async function handleMessage(message, sender) {
     return { session, connected: Boolean(session) }
   }
   if (message.type === 'relay-remote-start') {
+    if (message.serverUrl) await allowRelayOrigin(message.serverUrl)
     return startRemoteHost(message.serverUrl)
   }
   if (message.type === 'relay-remote-stop') {
@@ -65,10 +77,12 @@ async function handleMessage(message, sender) {
   if (message.type === 'relay-open') {
     const stored = await chrome.storage.local.get('relayOrigin')
     const origin = relayOrigin || stored.relayOrigin || 'http://127.0.0.1:4173'
+    await allowRelayOrigin(origin)
     await chrome.tabs.create({ url: origin, active: true })
     return true
   }
   if (message.type !== 'relay-request') throw new Error('Unknown Relay message')
+  if (!(await senderOriginAllowed(sender))) throw new Error('Relay is not allowed on this site')
   if (sender.tab?.id) relayTabId = sender.tab.id
   return dispatch(message.method, message.payload || {}, message.id)
 }
