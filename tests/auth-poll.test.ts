@@ -69,7 +69,7 @@ describe('sidebar and sign-in UI controls', () => {
 
   it('pads the collapsed macOS top bar clear of the traffic lights', () => {
     expect(css).toContain('.app.mac.collapsed .topbar { padding-left: 80px; }')
-    expect(css).toContain('.app.mac .sidebar { padding-top: 42px; }')
+    expect(css).toContain('.app.mac .sidebar-title { padding-left: 78px; }')
   })
 
   it('shows a padded sign-in callout and explicit sign-in sheet actions', () => {

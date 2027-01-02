@@ -1,69 +1,35 @@
-import type { ReactNode } from 'react'
 import type { ProviderId } from '../../shared/types'
 import { CLAUDE_MARK_PATH, GROK_MARK_PATH, OPENAI_MARK_PATH } from './providerMarks'
 
-export function RelayLogo({ size = 22 }: { size?: number }) {
+export function RelayLogo({ size = 18 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden>
-      <rect width="32" height="32" rx="9" fill="#7b56e9" />
-      <path d="M16 6.4 25.2 11.2 16 16 6.8 11.2 16 6.4Z" fill="#d7ccff" />
-      <path d="M16 12.2 25.2 17 16 21.8 6.8 17 16 12.2Z" fill="#b9a6ff" />
-      <path d="M16 18 25.2 22.8 16 27.6 6.8 22.8 16 18Z" fill="#f4f0ff" />
+    <svg className="relay-logo" width={size} height={size} viewBox="0 0 32 32" aria-hidden>
+      <rect x="1.6" y="8.6" width="12" height="12" rx="3.4" fill="currentColor" />
+      <rect x="11.2" y="13.5" width="9.6" height="2.6" rx="1.3" fill="currentColor" />
+      <rect x="18.4" y="8.6" width="12" height="12" rx="3.4" className="relay-logo-accent" />
+      <path d="M22.2 11.6 27.1 14.6 22.2 17.6 23.8 14.6Z" className="relay-logo-cut" />
     </svg>
   )
 }
 
-export function RelayMark({ size = 72 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 88 88" aria-hidden>
-      <defs>
-        <linearGradient id="relayMark" x1="18" y1="8" x2="74" y2="82" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#b9a6ff" />
-          <stop offset="1" stopColor="#7b56e9" />
-        </linearGradient>
-      </defs>
-      <rect width="88" height="88" rx="24" fill="url(#relayMark)" />
-      <path d="M44 18 68 30.5 44 43 20 30.5 44 18Z" fill="#efeaff" />
-      <path d="M44 33.5 68 46 44 58.5 20 46 44 33.5Z" fill="#d9ceff" />
-      <path d="M44 49 68 61.5 44 74 20 61.5 44 49Z" fill="#ffffff" />
-    </svg>
-  )
-}
-
-function Tile({
-  size,
-  brand,
-  children
-}: {
-  size: number
-  brand: 'chatgpt' | 'claude' | 'grok'
-  children: ReactNode
-}) {
-  return (
-    <span
-      className={`provider-tile ${brand}`}
-      style={{
-        width: size,
-        height: size,
-        borderRadius: Math.max(7, Math.round(size * 0.28))
-      }}
-    >
-      {children}
-    </span>
-  )
+export function RelayMark({ size = 56 }: { size?: number }) {
+  return <RelayLogo size={size} />
 }
 
 function BrandMark({
   path,
   size,
+  fill,
   fillRule = 'evenodd'
 }: {
   path: string
   size: number
+  fill: string
   fillRule?: 'evenodd' | 'nonzero'
 }) {
   return (
     <svg
+      className="provider-logo"
       width={size}
       height={size}
       viewBox="0 0 24 24"
@@ -71,37 +37,36 @@ function BrandMark({
       focusable="false"
       shapeRendering="geometricPrecision"
     >
-      <path d={path} fill="currentColor" fillRule={fillRule} />
+      <path d={path} fill={fill} fillRule={fillRule} />
     </svg>
   )
 }
 
 export function ProviderLogo({
   id,
-  size = 28
+  size = 18,
+  grokBot = false
 }: {
   id: ProviderId
   size?: number
   grokBot?: boolean
 }) {
-  const icon = Math.max(12, Math.round(size * 0.68))
   if (id === 'chatgpt') {
-    return (
-      <Tile size={size} brand="chatgpt">
-        <BrandMark path={OPENAI_MARK_PATH} size={icon} />
-      </Tile>
-    )
+    return <BrandMark path={OPENAI_MARK_PATH} size={size} fill="currentColor" />
   }
   if (id === 'claude') {
+    return <BrandMark path={CLAUDE_MARK_PATH} size={size} fill="#D97757" fillRule="nonzero" />
+  }
+  if (grokBot) {
     return (
-      <Tile size={size} brand="claude">
-        <BrandMark path={CLAUDE_MARK_PATH} size={icon} fillRule="nonzero" />
-      </Tile>
+      <svg className="provider-logo" width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden>
+        <rect x="5" y="8" width="14" height="11" rx="3.5" stroke="currentColor" strokeWidth="1.6" />
+        <circle cx="9.4" cy="13.4" r="1.15" fill="currentColor" />
+        <circle cx="14.6" cy="13.4" r="1.15" fill="currentColor" />
+        <path d="M12 4.4v2.4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        <circle cx="12" cy="3.6" r="1.05" fill="currentColor" />
+      </svg>
     )
   }
-  return (
-    <Tile size={size} brand="grok">
-      <BrandMark path={GROK_MARK_PATH} size={icon} />
-    </Tile>
-  )
+  return <BrandMark path={GROK_MARK_PATH} size={size} fill="currentColor" />
 }

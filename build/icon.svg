@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <linearGradient id="tile" x1="512" y1="102" x2="512" y2="922" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#262522"/>
+      <stop offset="1" stop-color="#1A1A18"/>
+    </linearGradient>
+    <filter id="shadow" x="40" y="70" width="944" height="944" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#000000" flood-opacity="0.28"/>
+    </filter>
+    <clipPath id="squircle">
+      <path d="M512 102c168 0 268 18 328 78s78 160 78 332-18 272-78 332-160 78-328 78-268-18-328-78-78-160-78-332 18-272 78-332 160-78 328-78Z"/>
+    </clipPath>
+  </defs>
+  <g filter="url(#shadow)">
+    <path d="M512 102c168 0 268 18 328 78s78 160 78 332-18 272-78 332-160 78-328 78-268-18-328-78-78-160-78-332 18-272 78-332 160-78 328-78Z" fill="url(#tile)"/>
+  </g>
+  <path d="M512 114c160 0 256 17 312 73s73 152 73 325-17 269-73 325-152 73-325 73-256-17-312-73-73-152-73-325 17-269 73-325 152-73 312-73Z" fill="none" stroke="#FAF9F6" stroke-opacity="0.18" stroke-width="2"/>
+  <g transform="translate(263 354)">
+    <rect x="0" y="78" width="160" height="160" rx="50" fill="#FAF9F6"/>
+    <rect x="140" y="140" width="128" height="36" rx="18" fill="#FAF9F6"/>
+    <rect x="248" y="78" width="160" height="160" rx="50" fill="#9BC5B3"/>
+    <path d="M304 118 356 158 304 198 324 158Z" fill="#1A1A18"/>
+  </g>
+</svg>

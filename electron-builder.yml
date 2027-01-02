@@ -15,8 +15,11 @@ asarUnpack:
 extraResources:
   - from: electron/adapters/selectors.json
     to: selectors.json
+  - from: build/icon.png
+    to: icon.png
 mac:
   category: public.app-category.productivity
+  icon: build/icon.icns
   identity: null
   target:
     - target: dmg
@@ -32,9 +35,12 @@ mac:
 dmg:
   artifactName: Relay-${version}-${arch}.${ext}
 win:
+  icon: build/icon.ico
   target:
     - nsis
   artifactName: Relay-${version}-${arch}.${ext}
+linux:
+  icon: build/icon.png
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true

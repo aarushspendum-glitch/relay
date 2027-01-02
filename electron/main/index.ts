@@ -154,6 +154,12 @@ function hideProvider(): void {
   emitViewState()
 }
 
+function appIconPath(): string {
+  const packaged = join(process.resourcesPath, 'icon.png')
+  if (existsSync(packaged)) return packaged
+  return join(__dirname, '../../build/icon.png')
+}
+
 function createWindow(): void {
   win = new BaseWindow({
     width: 1440,
@@ -161,8 +167,10 @@ function createWindow(): void {
     minWidth: 980,
     minHeight: 680,
     title: 'Relay',
+    icon: appIconPath(),
     backgroundColor: windowBackground(store.getSettings().lightTheme),
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 16, y: 18 } } : {}),
     autoHideMenuBar: true
   })
 
@@ -366,6 +374,7 @@ app.whenReady().then(() => {
   bindIpc()
   createWindow()
   const settings = store.getSettings()
+  win?.setBackgroundColor(windowBackground(settings.lightTheme))
   if (settings.selectorsUrl) void loadRemoteSelectors(settings.selectorsUrl).catch(() => undefined)
   setInterval(() => {
     void broadcastStatus()
