@@ -47,6 +47,8 @@ import {
   yourAiAction
 } from './ui'
 import { SIDEBAR_MAX, SIDEBAR_MIN, readSidebarWidth } from './sidebar'
+import { ExtensionSetupCard } from './components/ExtensionSetup'
+import type { ExtensionConnectionStatus } from '../shared/web-types'
 
 const MENTION_OPTIONS = [
   { token: '@chatgpt', label: 'ChatGPT', id: 'chatgpt' as const, grokBot: false },
@@ -72,7 +74,7 @@ function UserText({ text }: { text: string }) {
   )
 }
 
-type SettingsPane = 'root' | 'models' | 'routing' | 'desktop' | 'backups' | 'help'
+type SettingsPane = 'root' | 'models' | 'routing' | 'desktop' | 'backups' | 'help' | 'extension'
 
 export default function App() {
   const [groups, setGroups] = useState<Group[]>([])
@@ -104,18 +106,24 @@ export default function App() {
   const [errorProvider, setErrorProvider] = useState<ProviderId | null>(null)
   const [busy, setBusy] = useState(false)
   const [mention, setMention] = useState<string | null>(null)
-  const [collapsed, setCollapsed] = useState(false)
+  const [collapsed, setCollapsed] = useState(() => typeof window !== 'undefined' && window.innerWidth < 800)
   const [sidebarWidth, setSidebarWidth] = useState(readSidebarWidth)
   const [resizing, setResizing] = useState(false)
   const [primaryMenu, setPrimaryMenu] = useState(false)
   const [handoffFor, setHandoffFor] = useState<string | null>(null)
   const [moreFor, setMoreFor] = useState<string | null>(null)
+  const [extensionStatus, setExtensionStatus] = useState<ExtensionConnectionStatus>({
+    connected: false,
+    version: null,
+    error: null
+  })
   const threadRef = useRef<HTMLDivElement>(null)
   const signInViewportRef = useRef<HTMLDivElement>(null)
   const sidebarWidthRef = useRef(sidebarWidth)
   sidebarWidthRef.current = sidebarWidth
 
   const active = groups.find((group) => group.id === activeId) ?? null
+  const web = window.relay?.platform === 'web'
   const mac =
     window.relay?.platform === 'darwin' ||
     (typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent))
@@ -167,6 +175,7 @@ export default function App() {
       setError(event.error)
       setErrorProvider(event.provider ?? providerFromSignInError(event.error))
     })
+    const offExtension = window.relayWeb?.onExtensionStatus(setExtensionStatus)
     return () => {
       offStatus()
       offInspect()
@@ -174,6 +183,7 @@ export default function App() {
       offChanged()
       offChunk()
       offError()
+      offExtension?.()
     }
   }, [])
 
@@ -300,6 +310,7 @@ export default function App() {
     if (!activeId || !text.trim() || busy) return
     const content = text.trim()
     setDraft('')
+    setMention(null)
     setBusy(true)
     setError('')
     setErrorProvider(null)
@@ -581,6 +592,17 @@ export default function App() {
 
         <div className="body">
           <main className={`chat ${landing ? '' : 'has-thread'}`}>
+            {web && !extensionStatus.connected && (
+              <ExtensionSetupCard
+                status={extensionStatus}
+                providers={statuses}
+                onSignIn={(provider) => void window.relay.showProvider(provider)}
+                onRefresh={() => {
+                  void window.relayWeb?.refreshExtensionStatus().then(setExtensionStatus)
+                  void window.relay.getProviderStatuses().then(setStatuses)
+                }}
+              />
+            )}
             {error && (
               <div className="status-banner" role="status">
                 <p>{error}</p>
@@ -899,6 +921,21 @@ export default function App() {
                 <IconClose />
               </button>
             </div>
+            {web && (
+              <ExtensionSetupCard
+                compact
+                status={extensionStatus}
+                providers={statuses}
+                onSignIn={(provider) => {
+                  setYourAisOpen(false)
+                  void window.relay.showProvider(provider)
+                }}
+                onRefresh={() => {
+                  void window.relayWeb?.refreshExtensionStatus().then(setExtensionStatus)
+                  void window.relay.getProviderStatuses().then(setStatuses)
+                }}
+              />
+            )}
             {YOUR_AI_ROWS.map((row) => {
               const status = statuses.find((item) => item.id === row.provider)?.status ?? 'unknown'
               const action = yourAiAction(status)
@@ -981,7 +1018,22 @@ export default function App() {
                 </button>
               </div>
             </div>
-            <div className="signin-viewport" ref={signInViewportRef} />
+            {web ? (
+              <div className="signin-web">
+                <p>
+                  Finish login or verification in the {PROVIDER_META[inspecting].label} Chrome tab. Relay will refresh
+                  automatically once the account is connected.
+                </p>
+                <button
+                  className="primary"
+                  onClick={() => void window.relayWeb?.focusProviderTab(inspecting)}
+                >
+                  Bring {PROVIDER_META[inspecting].label} tab to front
+                </button>
+              </div>
+            ) : (
+              <div className="signin-viewport" ref={signInViewportRef} />
+            )}
           </div>
         </div>
       )}
@@ -995,6 +1047,8 @@ export default function App() {
           primary={primary}
           members={members}
           statuses={statuses}
+          web={web}
+          extensionStatus={extensionStatus}
           onPane={setSettingsPane}
           onClose={() => setSettingsOpen(false)}
           onSave={saveSettings}
@@ -1049,6 +1103,8 @@ function SettingsModal({
   primary,
   members,
   statuses,
+  web,
+  extensionStatus,
   onPane,
   onClose,
   onSave,
@@ -1061,6 +1117,8 @@ function SettingsModal({
   primary: ProviderId
   members: Record<ProviderId, boolean>
   statuses: ProviderStatus[]
+  web: boolean
+  extensionStatus: ExtensionConnectionStatus
   onPane: (pane: SettingsPane) => void
   onClose: () => void
   onSave: (patch: Partial<AppSettings>) => Promise<void>
@@ -1098,8 +1156,15 @@ function SettingsModal({
             </button>
             <button className="settings-item" onClick={() => onPane('desktop')}>
               <IconDesktop />
-              Desktop runs
+              {web ? 'Chrome extension' : 'Desktop runs'}
             </button>
+            {web && (
+              <button className="settings-item" onClick={() => onPane('extension')}>
+                <IconLink />
+                Extension status
+                <span className="muted"> · {extensionStatus.connected ? 'Connected' : 'Not detected'}</span>
+              </button>
+            )}
             <div className="settings-split" />
             <button className="settings-item" onClick={() => onPane('backups')}>
               <IconChevron dir="right" />
@@ -1162,7 +1227,28 @@ function SettingsModal({
         )}
         {pane === 'desktop' && (
           <>
-            <p className="muted">Relay keeps ChatGPT, Claude, and Grok in persistent desktop views on this computer.</p>
+            <p className="muted">
+              {web
+                ? 'Relay uses the ChatGPT, Claude, and Grok sessions already signed in to Chrome. No extra API keys or inference fees.'
+                : 'Relay keeps ChatGPT, Claude, and Grok in persistent desktop views on this computer.'}
+            </p>
+            <button className="ghost" onClick={() => onPane('root')}>
+              Back
+            </button>
+          </>
+        )}
+        {pane === 'extension' && (
+          <>
+            <ExtensionSetupCard
+              compact
+              status={extensionStatus}
+              providers={statuses}
+              onSignIn={(provider) => void window.relay.showProvider(provider)}
+              onRefresh={() => {
+                void window.relayWeb?.refreshExtensionStatus()
+                void window.relay.getProviderStatuses()
+              }}
+            />
             <button className="ghost" onClick={() => onPane('root')}>
               Back
             </button>
@@ -1170,7 +1256,11 @@ function SettingsModal({
         )}
         {pane === 'backups' && (
           <>
-            <p className="muted">Chats stay in the local SQLite database. Import an official ChatGPT or Claude export ZIP to restore history.</p>
+            <p className="muted">
+              {web
+                ? 'Chats stay in this browser. Import an official ChatGPT or Claude export ZIP to restore history.'
+                : 'Chats stay in the local SQLite database. Import an official ChatGPT or Claude export ZIP to restore history.'}
+            </p>
             <button className="primary" onClick={() => void onImportArchive()}>
               Import archive ZIP
             </button>
@@ -1215,6 +1305,7 @@ function paneTitle(pane: SettingsPane): string {
   if (pane === 'models') return 'Model settings'
   if (pane === 'routing') return 'Routing rules'
   if (pane === 'desktop') return 'Desktop runs'
+  if (pane === 'extension') return 'Chrome extension'
   if (pane === 'backups') return 'Backups'
   return 'Help & checks'
 }

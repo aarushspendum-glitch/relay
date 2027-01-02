@@ -868,6 +868,100 @@ button { cursor: pointer; }
   background: var(--btn-bg);
 }
 
+.chat > .extension-setup,
+.chat > .status-banner {
+  align-self: start;
+}
+.extension-setup {
+  display: grid;
+  align-content: start;
+  align-items: start;
+  gap: 12px;
+  margin: 10px 16px 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.extension-setup.compact {
+  margin: 0 0 12px;
+}
+.extension-setup-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+}
+.extension-setup-head p,
+.extension-install ol,
+.signin-web p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.extension-pill {
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.extension-pill.on {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.extension-providers {
+  display: grid;
+  gap: 8px;
+}
+.extension-provider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.extension-provider .hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+.extension-provider .primary,
+.extension-provider .connected-pill {
+  margin-left: auto;
+}
+.extension-install {
+  display: grid;
+  gap: 8px;
+}
+.extension-setup .ghost,
+.extension-setup .primary,
+.extension-install a.primary {
+  justify-self: start;
+  align-self: start;
+  width: fit-content;
+  height: auto;
+}
+.extension-install a.primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--btn-text);
+  background: var(--btn-bg);
+}
+.extension-install ol {
+  padding-left: 18px;
+}
+.signin-web {
+  display: grid;
+  gap: 12px;
+  padding: 24px;
+}
+
 .signin-overlay {
   position: fixed;
   inset: 0;
@@ -999,6 +1093,51 @@ html.light .relay-logo,
 }
 .split-notes {
   border-left: 1px solid var(--line);
+}
+
+@media (max-width: 800px) {
+  html, body, #root, .app {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+  .app,
+  .app.collapsed {
+    grid-template-columns: 1fr;
+  }
+  .workspace {
+    width: 100%;
+  }
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(var(--sidebar-width), 86vw);
+    z-index: 16;
+    box-shadow: var(--shadow);
+  }
+  .app.collapsed .sidebar {
+    display: none;
+  }
+  .sidebar-resizer {
+    display: none;
+  }
+  .workspace,
+  .chat,
+  .landing,
+  .extension-setup {
+    min-width: 0;
+  }
+  .extension-setup-head {
+    flex-direction: column;
+  }
+  .onboard {
+    padding: 12px;
+  }
+  .onboard-card {
+    width: min(545px, 100%);
+  }
+  .orbit .sat.gpt { left: 24px; }
+  .orbit .sat.claude { right: 24px; }
+  .your-ais .status-mini { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
