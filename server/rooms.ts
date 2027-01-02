@@ -26,6 +26,7 @@ export interface RoomRecord {
   lastHostBeat: number
   createdAt: number
   origin: string
+  ip: string
 }
 
 export interface RoomStoreOptions {
@@ -45,6 +46,8 @@ export class RoomStore {
   private hostTokens = new Map<string, string>()
   private clientTokens = new Map<string, string>()
   private pairFailures = new Map<string, { count: number; resetAt: number }>()
+  private registrations = new Map<string, { count: number; resetAt: number }>()
+  private roomsByIp = new Map<string, number>()
   private clock: Clock
   private pairingTtlMs: number
   private hostOfflineMs: number
@@ -61,10 +64,14 @@ export class RoomStore {
     this.generateSecret = options.generateSecret ?? generateToken
   }
 
-  registerHost(origin: string, hostKind: BridgeHostKind | null = null): BridgeHostRegistration {
+  registerHost(origin: string, hostKind: BridgeHostKind | null = null, ip = 'unknown'): BridgeHostRegistration {
     this.sweep()
+    this.assertRegisterRate(ip)
     if (this.rooms.size >= this.maxRooms) {
       throw Object.assign(new Error('Too many relay rooms'), { status: 429 })
+    }
+    if ((this.roomsByIp.get(ip) ?? 0) >= 20) {
+      throw Object.assign(new Error('Too many relay rooms from this network'), { status: 429 })
     }
     const roomId = this.generateSecret().slice(0, 24)
     const hostToken = this.generateSecret()
@@ -80,11 +87,14 @@ export class RoomStore {
       hostOnline: false,
       lastHostBeat: 0,
       createdAt: now,
-      origin
+      origin,
+      ip
     }
     this.rooms.set(roomId, room)
     this.codes.set(pairingCode, roomId)
     this.hostTokens.set(hostToken, roomId)
+    this.roomsByIp.set(ip, (this.roomsByIp.get(ip) ?? 0) + 1)
+    this.recordRegistration(ip)
     return this.registration(room)
   }
 
@@ -219,6 +229,28 @@ export class RoomStore {
     this.codes.delete(room.pairingCode)
     this.hostTokens.delete(room.hostToken)
     for (const token of room.clientTokens) this.clientTokens.delete(token)
+    const remaining = (this.roomsByIp.get(room.ip) ?? 1) - 1
+    if (remaining <= 0) this.roomsByIp.delete(room.ip)
+    else this.roomsByIp.set(room.ip, remaining)
+  }
+
+  private assertRegisterRate(ip: string): void {
+    const now = this.clock.now()
+    const current = this.registrations.get(ip)
+    if (!current || current.resetAt <= now) return
+    if (current.count >= 8) {
+      throw Object.assign(new Error('Too many relay rooms created from this network'), { status: 429 })
+    }
+  }
+
+  private recordRegistration(ip: string): void {
+    const now = this.clock.now()
+    const current = this.registrations.get(ip)
+    if (!current || current.resetAt <= now) {
+      this.registrations.set(ip, { count: 1, resetAt: now + 10 * 60 * 1000 })
+      return
+    }
+    current.count += 1
   }
 
   private assertPairRate(ip: string): void {

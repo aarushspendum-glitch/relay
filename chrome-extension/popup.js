@@ -59,6 +59,24 @@ document.getElementById('remote-toggle').addEventListener('click', () => {
   })
 })
 
+document.getElementById('allow-site').addEventListener('click', () => {
+  const typed = document.getElementById('server-url').value.trim()
+  const finish = (origin) => {
+    chrome.runtime.sendMessage({ type: 'relay-allow-origin', origin }, (response) => {
+      document.getElementById('status').textContent = response?.ok
+        ? 'Relay is allowed on this site'
+        : response?.error || 'Could not allow this site'
+    })
+  }
+  if (typed) {
+    finish(typed)
+    return
+  }
+  chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+    finish(tabs[0]?.url || '')
+  })
+})
+
 document.getElementById('open').addEventListener('click', () => {
   chrome.runtime.sendMessage({ type: 'relay-open' })
   window.close()

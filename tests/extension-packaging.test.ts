@@ -41,6 +41,7 @@ describe('chrome extension manifest and packaging', () => {
     expect(zip.file('relay-bridge.js')).toBeTruthy()
     expect(zip.file('popup.html')).toBeTruthy()
     expect(zip.file('remote-host.js')).toBeTruthy()
+    expect(zip.file('origin.js')).toBeTruthy()
     expect(zip.file('providers/common.js')).toBeTruthy()
     expect(zip.file('icons/icon-128.png')).toBeTruthy()
   })
