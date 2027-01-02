@@ -34,6 +34,14 @@ export function yourAiAction(status: AuthStatus): 'connected' | 'verify' | 'sign
   return 'signin'
 }
 
+export function providerFromSignInError(error: string): ProviderId | null {
+  const text = error.toLowerCase()
+  if (text.includes('chatgpt')) return 'chatgpt'
+  if (text.includes('claude')) return 'claude'
+  if (text.includes('grok')) return 'grok'
+  return null
+}
+
 export const IMPORT_SOURCES: Array<{
   key: string
   provider: ProviderId

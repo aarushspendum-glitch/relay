@@ -18,7 +18,6 @@ import {
   IconChat,
   IconChevron,
   IconClose,
-  IconCloud,
   IconCopy,
   IconDesktop,
   IconHandoff,
@@ -38,7 +37,15 @@ import {
   IconSplit,
   IconSun
 } from './components/Icons'
-import { IMPORT_SOURCES, PROVIDER_ROLE, YOUR_AI_ROWS, displayName, statusCopy, yourAiAction } from './ui'
+import {
+  IMPORT_SOURCES,
+  PROVIDER_ROLE,
+  YOUR_AI_ROWS,
+  displayName,
+  providerFromSignInError,
+  statusCopy,
+  yourAiAction
+} from './ui'
 
 const MENTION_OPTIONS = [
   { token: '@chatgpt', label: 'ChatGPT', id: 'chatgpt' as const, grokBot: false },
@@ -76,6 +83,7 @@ export default function App() {
   const [chatKind, setChatKind] = useState<'chat' | 'code'>('chat')
   const [query, setQuery] = useState('')
   const [error, setError] = useState('')
+  const [errorProvider, setErrorProvider] = useState<ProviderId | null>(null)
   const [busy, setBusy] = useState(false)
   const [mention, setMention] = useState<string | null>(null)
   const [collapsed, setCollapsed] = useState(false)
@@ -86,7 +94,9 @@ export default function App() {
   const signInViewportRef = useRef<HTMLDivElement>(null)
 
   const active = groups.find((group) => group.id === activeId) ?? null
-  const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent)
+  const mac =
+    window.relay?.platform === 'darwin' ||
+    (typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent))
   const light = Boolean(settings?.lightTheme)
   const landing = messages.length === 0
   const signedInCount = statuses.filter((item) => item.status === 'signed_in').length
@@ -131,7 +141,10 @@ export default function App() {
         current.map((message) => (message.id === event.messageId ? { ...message, content: event.text } : message))
       )
     })
-    const offError = window.relay.onError((event) => setError(event.error))
+    const offError = window.relay.onError((event) => {
+      setError(event.error)
+      setErrorProvider(event.provider ?? providerFromSignInError(event.error))
+    })
     return () => {
       offStatus()
       offInspect()
@@ -234,6 +247,7 @@ export default function App() {
     setDraft('')
     setBusy(true)
     setError('')
+    setErrorProvider(null)
     try {
       await window.relay.sendMessage(activeId, content)
       await loadGroup(activeId)
@@ -379,12 +393,6 @@ export default function App() {
           Import chat
         </button>
 
-        <div className="side-label">Project</div>
-        <button className="project-select" type="button">
-          <span className="project-badge">G</span>
-          <span>General</span>
-          <IconChevron />
-        </button>
         <button className={`notes-link ${notesOpen ? 'on' : ''}`} onClick={() => setNotesOpen((value) => !value)}>
           <IconNotes />
           Project notes
@@ -425,10 +433,6 @@ export default function App() {
               Light
             </button>
           </div>
-          <button type="button" title="Saved locally on this computer">
-            <IconCloud />
-            Cloud saves
-          </button>
           <button
             type="button"
             onClick={() => {
@@ -487,7 +491,34 @@ export default function App() {
 
         <div className="body">
           <main className={`chat ${landing ? '' : 'has-thread'}`}>
-            {error && <div className="error">{error}</div>}
+            {error && (
+              <div className="status-banner" role="status">
+                <p>{error}</p>
+                {(errorProvider || providerFromSignInError(error)) && (
+                  <button
+                    type="button"
+                    className="status-signin"
+                    onClick={() => {
+                      const provider = errorProvider || providerFromSignInError(error)
+                      if (provider) void window.relay.showProvider(provider)
+                    }}
+                  >
+                    Sign in
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="icon-ghost"
+                  aria-label="Dismiss"
+                  onClick={() => {
+                    setError('')
+                    setErrorProvider(null)
+                  }}
+                >
+                  <IconClose />
+                </button>
+              </div>
+            )}
             {landing ? (
               <div className="landing">
                 <div className="tile-row">
@@ -844,13 +875,18 @@ export default function App() {
                   <p>
                     {viewMode === 'inspect'
                       ? 'Debug view of the live provider page.'
-                      : "You'll return to Relay automatically once signed in"}
+                      : 'Finish login or 2-step verification here. Relay will not interrupt this page.'}
                   </p>
                 </div>
               </div>
-              <button className="back-relay" onClick={() => void window.relay.hideProvider()}>
-                Cancel / Back to Relay
-              </button>
+              <div className="signin-actions">
+                <button className="ghost" onClick={() => void window.relay.hideProvider()}>
+                  Cancel
+                </button>
+                <button className="back-relay" onClick={() => void window.relay.hideProvider()}>
+                  Done — Back to Relay
+                </button>
+              </div>
             </div>
             <div className="signin-viewport" ref={signInViewportRef} />
           </div>

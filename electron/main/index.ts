@@ -21,6 +21,8 @@ import {
   type Rect
 } from './view-state'
 
+app.commandLine.appendSwitch('disable-blink-features', 'AutomationControlled')
+
 function preloadFile(name: string): string {
   const mjs = join(__dirname, `../preload/${name}.mjs`)
   const js = join(__dirname, `../preload/${name}.js`)

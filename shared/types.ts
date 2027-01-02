@@ -128,6 +128,7 @@ export interface ToastEvent {
 }
 
 export interface RelayApi {
+  platform: string
   listGroups: () => Promise<Group[]>
   createGroup: (name?: string) => Promise<Group>
   renameGroup: (id: string, name: string) => Promise<void>
