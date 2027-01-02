@@ -14,10 +14,11 @@ export const CLIENT_HINT_HEADERS = [
 
 const GOOGLE_OAUTH_FILTER_URLS = [
   '*://accounts.google.com/*',
+  '*://gds.google.com/*',
   '*://accounts.youtube.com/*',
   '*://oauth2.googleapis.com/*',
-  '*://*.google.com/*',
-  '*://google.com/*'
+  '*://*.google.com/o/oauth2/*',
+  '*://google.com/o/oauth2/*'
 ]
 
 export function chromeUserAgent(original: string, platform: NodeJS.Platform = process.platform): string {
@@ -29,14 +30,19 @@ export function chromeUserAgent(original: string, platform: NodeJS.Platform = pr
   return fallbackChromeUserAgent(platform)
 }
 
+export function chromeVersion(): string {
+  return process.versions.chrome || '192.168.2.1'
+}
+
 export function fallbackChromeUserAgent(platform: NodeJS.Platform = process.platform): string {
+  const version = chromeVersion()
   if (platform === 'win32') {
-    return 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/192.168.2.1 Safari/537.36'
+    return `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${version} Safari/537.36`
   }
   if (platform === 'linux') {
-    return 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/192.168.2.1 Safari/537.36'
+    return `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${version} Safari/537.36`
   }
-  return 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/192.168.2.1 Safari/537.36'
+  return `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${version} Safari/537.36`
 }
 
 export function firefoxUserAgent(platform: NodeJS.Platform = process.platform): string {
@@ -54,7 +60,7 @@ export function isGoogleAuthUrl(raw: string): boolean {
     const url = new URL(raw)
     const host = url.hostname.toLowerCase()
     const path = url.pathname.toLowerCase()
-    if (host === 'accounts.google.com' || host === 'accounts.youtube.com') return true
+    if (host === 'accounts.google.com' || host === 'accounts.youtube.com' || host === 'gds.google.com') return true
     if (host === 'oauth2.googleapis.com') return true
     if ((host === 'google.com' || host.endsWith('.google.com')) && path.includes('/o/oauth2')) return true
     return false

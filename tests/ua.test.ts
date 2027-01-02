@@ -40,6 +40,8 @@ describe('google auth url matching', () => {
   it('matches Google account and OAuth endpoints', () => {
     expect(isGoogleAuthUrl('https://accounts.google.com/signin/v2/identifier')).toBe(true)
     expect(isGoogleAuthUrl('https://accounts.google.com/o/oauth2/v2/auth?client_id=abc')).toBe(true)
+    expect(isGoogleAuthUrl('https://accounts.google.com/v3/signin/challenge/pwd')).toBe(true)
+    expect(isGoogleAuthUrl('https://gds.google.com/web/landing')).toBe(true)
     expect(isGoogleAuthUrl('https://accounts.youtube.com/accounts/SetSID')).toBe(true)
     expect(isGoogleAuthUrl('https://oauth2.googleapis.com/token')).toBe(true)
     expect(isGoogleAuthUrl('https://www.google.com/o/oauth2/v2/auth')).toBe(true)
@@ -103,6 +105,13 @@ describe('header stripping', () => {
     expect(next).toBe(headers)
     expect(next['User-Agent']).toBe(chromeUa)
     expect(next['Sec-CH-UA']).toBe('"Chromium";v="134"')
+  })
+
+  it('rewrites Google 2FA challenge requests without touching provider pages', () => {
+    const firefoxUa = firefoxUserAgent('darwin')
+    const next = headersForRequest('https://accounts.google.com/v3/signin/challenge/pwd', headers, firefoxUa)
+    expect(next['User-Agent']).toBe(firefoxUa)
+    expect(next['Sec-CH-UA']).toBeUndefined()
   })
 })
 

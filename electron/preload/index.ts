@@ -8,6 +8,7 @@ function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
 }
 
 const api: RelayApi = {
+  platform: process.platform,
   listGroups: () => ipcRenderer.invoke('groups:list'),
   createGroup: (name) => ipcRenderer.invoke('groups:create', name),
   renameGroup: (id, name) => ipcRenderer.invoke('groups:rename', id, name),

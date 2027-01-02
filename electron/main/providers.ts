@@ -13,6 +13,7 @@ import {
 import { getSelectors } from '../adapters/selectors'
 import { attachGoogleAuthUserAgent, installGoogleOAuthCompat } from './google-auth'
 import { chromeUserAgent } from './ua'
+import { passiveAuthStatus, shouldSkipDomAuthPoll } from './auth-poll'
 import { hiddenProviderBounds, type Rect } from './view-state'
 
 export class ProviderSession {
@@ -85,17 +86,16 @@ export class ProviderSession {
   }
 
   async detectAuth(): Promise<AuthStatus> {
-    const url = this.currentUrl().toLowerCase()
+    const url = this.currentUrl()
+    const loading = this.view.webContents.isLoading()
+    if (shouldSkipDomAuthPoll(url, loading)) {
+      return passiveAuthStatus(url, loading)
+    }
     const title = this.view.webContents.getTitle().toLowerCase()
     const frameHit = this.view.webContents.mainFrame.framesInSubtree.some((frame) =>
       /cloudflare|challenge|captcha|turnstile|cdn-cgi/i.test(frame.url)
     )
-    if (
-      frameHit ||
-      /challenge|captcha|cdn-cgi|turnstile/.test(url) ||
-      title.includes('just a moment') ||
-      title.includes('verify')
-    ) {
+    if (frameHit || title.includes('just a moment') || title.includes('verify')) {
       return 'verification_needed'
     }
     try {
@@ -195,7 +195,7 @@ export class ProviderSession {
           autoHideMenuBar: true,
           webPreferences: {
             partition: this.partition,
-            sandbox: true,
+            sandbox: false,
             contextIsolation: true,
             nodeIntegration: false,
             backgroundThrottling: false
@@ -218,7 +218,7 @@ export class ProviderSession {
         autoHideMenuBar: true,
         webPreferences: {
           partition: this.partition,
-          sandbox: true,
+          sandbox: false,
           contextIsolation: true,
           nodeIntegration: false,
           backgroundThrottling: false
