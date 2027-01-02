@@ -1,3 +1,5 @@
+importScripts('remote-host.js')
+
 const PROVIDERS = {
   chatgpt: {
     homeUrl: 'https://chatgpt.com/',
@@ -19,6 +21,8 @@ const PROVIDERS = {
 const tabIds = { chatgpt: null, claude: null, grok: null }
 let relayTabId = null
 let relayOrigin = ''
+
+void bootRemoteHost()
 
 chrome.runtime.onInstalled.addListener(() => {
   void chrome.storage.local.set({ relayInstalledAt: Date.now() })
@@ -43,6 +47,20 @@ async function handleMessage(message, sender) {
   }
   if (message.type === 'relay-popup-status') {
     return { statuses: await getStatuses(), relayOrigin: relayOrigin || (await chrome.storage.local.get('relayOrigin')).relayOrigin || '' }
+  }
+  if (message.type === 'relay-remote-status') {
+    const session = remoteState() || (await loadRemoteSession())
+    return { session, connected: Boolean(session) }
+  }
+  if (message.type === 'relay-remote-start') {
+    return startRemoteHost(message.serverUrl)
+  }
+  if (message.type === 'relay-remote-stop') {
+    await stopRemoteHost()
+    return true
+  }
+  if (message.type === 'relay-remote-refresh') {
+    return refreshRemoteCode()
   }
   if (message.type === 'relay-open') {
     const stored = await chrome.storage.local.get('relayOrigin')

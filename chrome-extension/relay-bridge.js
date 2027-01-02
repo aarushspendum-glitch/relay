@@ -91,7 +91,26 @@
       )
     })
 
-    chrome.runtime.onMessage.addListener((message) => {
+    chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+      if (message?.type === 'relay-remote-rpc') {
+        const timer = setTimeout(() => sendResponse({ ok: false, error: 'Relay page timed out' }), 180000)
+        const onResult = (event) => {
+          const data = event.data
+          if (!data || data.source !== WEB || data.type !== 'remote-rpc-result' || data.id !== message.id) return
+          clearTimeout(timer)
+          window.removeEventListener('message', onResult)
+          sendResponse({ ok: data.ok !== false, result: data.result, error: data.error })
+        }
+        window.addEventListener('message', onResult)
+        post({
+          source: EXT,
+          type: 'remote-rpc',
+          id: message.id,
+          method: message.method,
+          payload: message.payload
+        })
+        return true
+      }
       if (!message || message.type !== 'relay-event') return
       post({
         source: EXT,

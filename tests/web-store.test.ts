@@ -58,6 +58,33 @@ describe('web storage adapter', () => {
     expect(second.getSettings().onboardingComplete).toBe(true)
   })
 
+  it('replaces the local snapshot when a paired desktop syncs chats', async () => {
+    const { store } = await makeStore()
+    store.replaceSnapshot({
+      groups: [{ id: 'g-phone', name: 'From desktop', primaryProvider: 'claude', createdAt: 1, updatedAt: 2 }],
+      members: [{ groupId: 'g-phone', provider: 'claude', enabled: true }],
+      bindings: [],
+      messages: [
+        {
+          id: 'm1',
+          groupId: 'g-phone',
+          role: 'user',
+          provider: null,
+          content: 'Synced hello',
+          createdAt: 3,
+          source: 'relay',
+          externalId: null
+        }
+      ],
+      memory: [{ id: 'n1', groupId: 'g-phone', content: 'Pinned', pinned: true, updatedAt: 4 }],
+      settings: { selectorsUrl: '', maxAutoHops: 2, onboardingComplete: true, lightTheme: true },
+      fingerprints: []
+    })
+    expect(store.listGroups()[0]?.name).toBe('From desktop')
+    expect(store.listMessages('g-phone')[0]?.content).toBe('Synced hello')
+    expect(store.listMemory('g-phone')[0]?.content).toBe('Pinned')
+  })
+
   it('deduplicates imported archive fingerprints', async () => {
     const { store } = await makeStore()
     expect(store.hasFingerprint('abc')).toBe(false)

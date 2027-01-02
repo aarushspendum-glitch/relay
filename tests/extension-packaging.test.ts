@@ -14,9 +14,11 @@ describe('chrome extension manifest and packaging', () => {
       action: { default_popup: string }
       content_scripts: Array<{ js: string[]; matches: string[] }>
       icons: Record<string, string>
+      permissions: string[]
     }
     expect(manifest.manifest_version).toBe(3)
     expect(manifest.background.service_worker).toBe('service-worker.js')
+    expect(manifest.permissions).toContain('alarms')
     expect(manifest.action.default_popup).toBe('popup.html')
     expect(manifest.content_scripts.some((entry) => entry.js.includes('relay-bridge.js'))).toBe(true)
     expect(manifest.content_scripts.some((entry) => entry.matches.some((match) => match.includes('chatgpt.com')))).toBe(
@@ -38,6 +40,7 @@ describe('chrome extension manifest and packaging', () => {
     expect(zip.file('service-worker.js')).toBeTruthy()
     expect(zip.file('relay-bridge.js')).toBeTruthy()
     expect(zip.file('popup.html')).toBeTruthy()
+    expect(zip.file('remote-host.js')).toBeTruthy()
     expect(zip.file('providers/common.js')).toBeTruthy()
     expect(zip.file('icons/icon-128.png')).toBeTruthy()
   })

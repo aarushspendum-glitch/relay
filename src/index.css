@@ -869,7 +869,8 @@ button { cursor: pointer; }
 }
 
 .chat > .extension-setup,
-.chat > .status-banner {
+.chat > .status-banner,
+.chat > .pair-card {
   align-self: start;
 }
 .extension-setup {
@@ -1095,7 +1096,64 @@ html.light .relay-logo,
   border-left: 1px solid var(--line);
 }
 
-@media (max-width: 800px) {
+.connection-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 999px;
+  padding: 0 10px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.connection-pill.on { color: var(--accent); border-color: var(--accent); }
+.connection-pill.off { color: #b42318; }
+.app:not(.light) .connection-pill.off { color: #f0a8a0; }
+
+.pair-card {
+  display: grid;
+  gap: 12px;
+  margin: 10px 16px 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.pair-card.compact { margin: 0 0 12px; }
+.pair-card .primary,
+.pair-card .ghost {
+  justify-self: start;
+  width: fit-content;
+  height: auto;
+}
+.pair-card input {
+  min-height: 40px;
+  height: 40px;
+}
+.pair-card-head p { margin: 6px 0 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.pair-error { margin: 0; color: #b42318; font-size: 12px; }
+.app:not(.light) .pair-error { color: #f0a8a0; }
+.pair-host-ready { display: grid; gap: 10px; justify-items: start; }
+.pair-code {
+  font-size: 28px;
+  letter-spacing: 0.18em;
+  font-weight: 700;
+  color: var(--text);
+}
+.pair-qr {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #f7fcf9;
+}
+.pair-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.sidebar-backdrop {
+  display: none;
+}
+
+@media (max-width: 768px) {
   html, body, #root, .app {
     max-width: 100%;
     overflow-x: hidden;
@@ -1113,9 +1171,18 @@ html.light .relay-logo,
     width: min(var(--sidebar-width), 86vw);
     z-index: 16;
     box-shadow: var(--shadow);
+    padding-bottom: env(safe-area-inset-bottom);
   }
   .app.collapsed .sidebar {
     display: none;
+  }
+  .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    border: 0;
+    background: var(--overlay);
+    z-index: 15;
   }
   .sidebar-resizer {
     display: none;
@@ -1123,10 +1190,25 @@ html.light .relay-logo,
   .workspace,
   .chat,
   .landing,
-  .extension-setup {
+  .extension-setup,
+  .pair-card {
     min-width: 0;
   }
-  .extension-setup-head {
+  .topbar {
+    padding-top: env(safe-area-inset-top);
+    height: calc(var(--titlebar) + env(safe-area-inset-top));
+  }
+  .thread { gap: 22px; padding: 16px 0 8px; }
+  .turn { width: min(700px, calc(100% - 28px)); }
+  .assistant-body, .turn-actions { padding-left: 0; }
+  .composer-wrap {
+    width: min(700px, calc(100% - 24px));
+    padding: 8px 0 calc(16px + env(safe-area-inset-bottom));
+  }
+  .landing { padding: 16px 12px calc(24px + env(safe-area-inset-bottom)); }
+  .landing .composer-wrap { width: 100%; }
+  .extension-setup-head,
+  .pair-card-head {
     flex-direction: column;
   }
   .onboard {
@@ -1138,6 +1220,18 @@ html.light .relay-logo,
   .orbit .sat.gpt { left: 24px; }
   .orbit .sat.claude { right: 24px; }
   .your-ais .status-mini { display: none; }
+  .your-ais {
+    max-width: 42px;
+    padding: 0 8px;
+    overflow: hidden;
+    white-space: nowrap;
+    font-size: 0;
+    gap: 0;
+  }
+  .your-ais svg { width: 16px; height: 16px; }
+  .connection-pill { max-width: 118px; overflow: hidden; text-overflow: ellipsis; }
+  .replay, .top-chip { display: none; }
+  .notes-panel { width: min(300px, 100vw); }
 }
 
 @media (prefers-reduced-motion: reduce) {

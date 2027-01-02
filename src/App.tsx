@@ -48,6 +48,20 @@ import {
 } from './ui'
 import { SIDEBAR_MAX, SIDEBAR_MIN, readSidebarWidth } from './sidebar'
 import { ExtensionSetupCard } from './components/ExtensionSetup'
+import { PairDesktopCard } from './components/PairDesktop'
+import { ConnectPhoneCard } from './components/ConnectPhone'
+import type { RemoteRelayStatus } from '../shared/web-types'
+import {
+  connectionPillLabel,
+  connectionPillTone,
+  isMobileViewport,
+  isPhoneBrowser,
+  sendBlockedReason,
+  shouldShowConnectPhone,
+  shouldShowExtensionBanner,
+  shouldShowPairCard,
+  type BridgeUiMode
+} from './runtime/mobile'
 import type { ExtensionConnectionStatus } from '../shared/web-types'
 
 const MENTION_OPTIONS = [
@@ -74,7 +88,7 @@ function UserText({ text }: { text: string }) {
   )
 }
 
-type SettingsPane = 'root' | 'models' | 'routing' | 'desktop' | 'backups' | 'help' | 'extension'
+type SettingsPane = 'root' | 'models' | 'routing' | 'desktop' | 'backups' | 'help' | 'extension' | 'phone'
 
 export default function App() {
   const [groups, setGroups] = useState<Group[]>([])
@@ -106,7 +120,23 @@ export default function App() {
   const [errorProvider, setErrorProvider] = useState<ProviderId | null>(null)
   const [busy, setBusy] = useState(false)
   const [mention, setMention] = useState<string | null>(null)
-  const [collapsed, setCollapsed] = useState(() => typeof window !== 'undefined' && window.innerWidth < 800)
+  const [collapsed, setCollapsed] = useState(() => typeof window !== 'undefined' && window.innerWidth < 768)
+  const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && isMobileViewport(window.innerWidth))
+  const [remoteStatus, setRemoteStatus] = useState<RemoteRelayStatus>(
+    () =>
+      window.relayRemote?.getStatus() ?? {
+        role: 'idle',
+        paired: false,
+        hosting: false,
+        hostOnline: false,
+        hostKind: null,
+        pairingCode: null,
+        pairingUrl: null,
+        expiresAt: null,
+        serverUrl: typeof window !== 'undefined' ? window.location.origin : '',
+        error: null
+      }
+  )
   const [sidebarWidth, setSidebarWidth] = useState(readSidebarWidth)
   const [resizing, setResizing] = useState(false)
   const [primaryMenu, setPrimaryMenu] = useState(false)
@@ -176,6 +206,7 @@ export default function App() {
       setErrorProvider(event.provider ?? providerFromSignInError(event.error))
     })
     const offExtension = window.relayWeb?.onExtensionStatus(setExtensionStatus)
+    const offRemote = window.relayRemote?.onStatus(setRemoteStatus)
     return () => {
       offStatus()
       offInspect()
@@ -184,7 +215,18 @@ export default function App() {
       offChunk()
       offError()
       offExtension?.()
+      offRemote?.()
     }
+  }, [])
+
+  useEffect(() => {
+    const onResize = () => {
+      const nextMobile = isMobileViewport(window.innerWidth)
+      setMobile(nextMobile)
+      if (nextMobile) setCollapsed(true)
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
   }, [])
 
   useEffect(() => {
@@ -308,6 +350,15 @@ export default function App() {
 
   async function send(text = draft) {
     if (!activeId || !text.trim() || busy) return
+    const blocked = sendBlockedReason({
+      mode: isPhoneBrowser() ? 'phone' : window.relay?.platform === 'web' ? 'desktop-web' : 'electron',
+      paired: Boolean(window.relayRemote?.getStatus().paired),
+      hostOnline: Boolean(window.relayRemote?.getStatus().hostOnline)
+    })
+    if (blocked) {
+      setError(blocked)
+      return
+    }
     const content = text.trim()
     setDraft('')
     setMention(null)
@@ -366,6 +417,16 @@ export default function App() {
 
   if (!settings) return <div className="app" />
 
+  const phone = isPhoneBrowser()
+  const bridgeMode: BridgeUiMode = phone ? 'phone' : web ? 'desktop-web' : 'electron'
+  const bridgeUi = {
+    mode: bridgeMode,
+    paired: remoteStatus.paired,
+    hostOnline: remoteStatus.hostOnline,
+    extensionConnected: extensionStatus.connected,
+    hosting: remoteStatus.hosting
+  }
+  const blockedSend = sendBlockedReason(bridgeUi)
   const title = landing ? 'General' : active?.name ?? 'General'
   const primaryLabel = displayName(primary, primary === 'grok')
   const composer = (
@@ -452,7 +513,7 @@ export default function App() {
 
   return (
     <div
-      className={`app ${mac ? 'mac' : ''} ${light ? 'light' : ''} ${collapsed ? 'collapsed' : ''} ${resizing ? 'resizing' : ''}`}
+      className={`app ${mac ? 'mac' : ''} ${light ? 'light' : ''} ${collapsed ? 'collapsed' : ''} ${resizing ? 'resizing' : ''} ${mobile ? 'mobile' : ''}`}
       style={{ ['--sidebar-width' as string]: `${collapsed ? 0 : sidebarWidth}px` }}
     >
       {!settings.onboardingComplete && (
@@ -515,7 +576,10 @@ export default function App() {
                   key={group.id}
                   className={`chat-item ${group.id === activeId ? 'active' : ''}`}
                   title={group.name}
-                  onClick={() => void loadGroup(group.id)}
+                  onClick={() => {
+                    void loadGroup(group.id)
+                    if (mobile) setCollapsed(true)
+                  }}
                 >
                   <span className="chat-item-title">{group.name}</span>
                   <span className="chat-item-meta">
@@ -550,18 +614,35 @@ export default function App() {
         </div>
       </aside>
 
-      {!collapsed && <div className="sidebar-resizer" onPointerDown={startSidebarResize} />}
+      {mobile && !collapsed && <button type="button" className="sidebar-backdrop" aria-label="Close sidebar" onClick={() => setCollapsed(true)} />}
+      {!collapsed && !mobile && <div className="sidebar-resizer" onPointerDown={startSidebarResize} />}
 
       <div className="workspace">
         <header className="topbar">
-          {collapsed && (
-            <button className="icon-ghost" onClick={() => setCollapsed(false)} aria-label="Show sidebar">
+          {(collapsed || mobile) && (
+            <button
+              className="icon-ghost"
+              onClick={() => setCollapsed((value) => (mobile ? !value : false))}
+              aria-label={collapsed ? 'Show sidebar' : 'Hide sidebar'}
+            >
               <IconSidebar />
             </button>
           )}
           <div className="chat-title">{title}</div>
           {!landing && active?.name === 'Focus timer' && <span className="example-tag">Example</span>}
           <div className="spacer" />
+          {(phone || remoteStatus.paired || remoteStatus.hosting || web) && (
+            <button
+              type="button"
+              className={`connection-pill ${connectionPillTone(bridgeUi)}`}
+              onClick={() => {
+                setSettingsPane('phone')
+                setSettingsOpen(true)
+              }}
+            >
+              {connectionPillLabel(bridgeUi)}
+            </button>
+          )}
           <button className="your-ais" onClick={() => setYourAisOpen(true)}>
             <IconLink />
             Your AIs
@@ -592,7 +673,22 @@ export default function App() {
 
         <div className="body">
           <main className={`chat ${landing ? '' : 'has-thread'}`}>
-            {web && !extensionStatus.connected && (
+            {shouldShowPairCard(bridgeUi) && (
+              <PairDesktopCard
+                error={remoteStatus.error}
+                onPair={async (code) => {
+                  await window.relayRemote?.pairWithCode(code)
+                  await refreshGroups()
+                  setStatuses(await window.relay.getProviderStatuses())
+                }}
+              />
+            )}
+            {phone && remoteStatus.paired && !remoteStatus.hostOnline && (
+              <div className="status-banner" role="status">
+                <p>Desktop offline — open Relay on your Mac or Chrome to send. You can still browse past chats.</p>
+              </div>
+            )}
+            {shouldShowExtensionBanner(bridgeUi) && (
               <ExtensionSetupCard
                 status={extensionStatus}
                 providers={statuses}
@@ -602,6 +698,21 @@ export default function App() {
                   void window.relay.getProviderStatuses().then(setStatuses)
                 }}
               />
+            )}
+            {shouldShowConnectPhone(bridgeUi) && !remoteStatus.hosting && extensionStatus.connected && web && (
+              <div className="status-banner">
+                <p>Use this computer as the desktop host for your phone.</p>
+                <button
+                  type="button"
+                  className="status-signin"
+                  onClick={() => {
+                    setSettingsPane('phone')
+                    setSettingsOpen(true)
+                  }}
+                >
+                  Connect Phone
+                </button>
+              </div>
             )}
             {error && (
               <div className="status-banner" role="status">
@@ -921,20 +1032,36 @@ export default function App() {
                 <IconClose />
               </button>
             </div>
-            {web && (
-              <ExtensionSetupCard
-                compact
-                status={extensionStatus}
-                providers={statuses}
-                onSignIn={(provider) => {
-                  setYourAisOpen(false)
-                  void window.relay.showProvider(provider)
-                }}
-                onRefresh={() => {
-                  void window.relayWeb?.refreshExtensionStatus().then(setExtensionStatus)
-                  void window.relay.getProviderStatuses().then(setStatuses)
-                }}
-              />
+            {phone ? (
+              remoteStatus.paired ? (
+                <p className="muted">AI sessions stay on your paired computer. Status updates when the desktop is online.</p>
+              ) : (
+                <PairDesktopCard
+                  compact
+                  error={remoteStatus.error}
+                  onPair={async (code) => {
+                    await window.relayRemote?.pairWithCode(code)
+                    setYourAisOpen(false)
+                    await refreshGroups()
+                  }}
+                />
+              )
+            ) : (
+              web && (
+                <ExtensionSetupCard
+                  compact
+                  status={extensionStatus}
+                  providers={statuses}
+                  onSignIn={(provider) => {
+                    setYourAisOpen(false)
+                    void window.relay.showProvider(provider)
+                  }}
+                  onRefresh={() => {
+                    void window.relayWeb?.refreshExtensionStatus().then(setExtensionStatus)
+                    void window.relay.getProviderStatuses().then(setStatuses)
+                  }}
+                />
+              )
             )}
             {YOUR_AI_ROWS.map((row) => {
               const status = statuses.find((item) => item.id === row.provider)?.status ?? 'unknown'
@@ -1048,7 +1175,9 @@ export default function App() {
           members={members}
           statuses={statuses}
           web={web}
+          phone={phone}
           extensionStatus={extensionStatus}
+          remoteStatus={remoteStatus}
           onPane={setSettingsPane}
           onClose={() => setSettingsOpen(false)}
           onSave={saveSettings}
@@ -1104,7 +1233,9 @@ function SettingsModal({
   members,
   statuses,
   web,
+  phone,
   extensionStatus,
+  remoteStatus,
   onPane,
   onClose,
   onSave,
@@ -1118,7 +1249,9 @@ function SettingsModal({
   members: Record<ProviderId, boolean>
   statuses: ProviderStatus[]
   web: boolean
+  phone: boolean
   extensionStatus: ExtensionConnectionStatus
+  remoteStatus: RemoteRelayStatus
   onPane: (pane: SettingsPane) => void
   onClose: () => void
   onSave: (patch: Partial<AppSettings>) => Promise<void>
@@ -1158,13 +1291,21 @@ function SettingsModal({
               <IconDesktop />
               {web ? 'Chrome extension' : 'Desktop runs'}
             </button>
-            {web && (
+            {web && !phone && (
               <button className="settings-item" onClick={() => onPane('extension')}>
                 <IconLink />
                 Extension status
                 <span className="muted"> · {extensionStatus.connected ? 'Connected' : 'Not detected'}</span>
               </button>
             )}
+            <button className="settings-item" onClick={() => onPane('phone')}>
+              <IconDesktop />
+              {phone ? 'Pair Desktop' : 'Connect Phone'}
+              <span className="muted">
+                {' '}
+                · {phone ? (remoteStatus.paired ? (remoteStatus.hostOnline ? 'Desktop online' : 'Desktop offline') : 'Not paired') : remoteStatus.hosting ? 'On' : 'Off'}
+              </span>
+            </button>
             <div className="settings-split" />
             <button className="settings-item" onClick={() => onPane('backups')}>
               <IconChevron dir="right" />
@@ -1232,6 +1373,49 @@ function SettingsModal({
                 ? 'Relay uses the ChatGPT, Claude, and Grok sessions already signed in to Chrome. No extra API keys or inference fees.'
                 : 'Relay keeps ChatGPT, Claude, and Grok in persistent desktop views on this computer.'}
             </p>
+            <button className="ghost" onClick={() => onPane('root')}>
+              Back
+            </button>
+          </>
+        )}
+        {pane === 'phone' && (
+          <>
+            {phone ? (
+              remoteStatus.paired ? (
+                <>
+                  <p className="muted">
+                    {remoteStatus.hostOnline
+                      ? 'Desktop online. Prompts run on your paired computer.'
+                      : 'Desktop offline — open Relay on your Mac or Chrome to send. Past chats stay available here.'}
+                  </p>
+                  <button className="ghost" onClick={() => void window.relayRemote?.unpair()}>
+                    Unpair
+                  </button>
+                </>
+              ) : (
+                <PairDesktopCard
+                  compact
+                  error={remoteStatus.error}
+                  onPair={async (code) => {
+                    await window.relayRemote?.pairWithCode(code)
+                  }}
+                />
+              )
+            ) : (
+              <ConnectPhoneCard
+                compact
+                status={remoteStatus}
+                onStart={async (serverUrl) => {
+                  await window.relayRemote?.startHost(serverUrl)
+                }}
+                onStop={async () => {
+                  await window.relayRemote?.stopHost()
+                }}
+                onRefresh={async () => {
+                  await window.relayRemote?.refreshPairingCode()
+                }}
+              />
+            )}
             <button className="ghost" onClick={() => onPane('root')}>
               Back
             </button>
@@ -1306,6 +1490,7 @@ function paneTitle(pane: SettingsPane): string {
   if (pane === 'routing') return 'Routing rules'
   if (pane === 'desktop') return 'Desktop runs'
   if (pane === 'extension') return 'Chrome extension'
+  if (pane === 'phone') return 'Phone remote relay'
   if (pane === 'backups') return 'Backups'
   return 'Help & checks'
 }
